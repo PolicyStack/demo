@@ -1,0 +1,360 @@
+= Troubleshooting
+
+Find what you see in the headings below. Each entry says what it means and what to do. Run every command in the Workstation tab, from `~/fleet` unless the entry says otherwise, logged in with `oc`.
+
+Most waits in this lab are normal. Argo CD reads Git on a timer, ACM evaluates Policies on a timer, and a cluster build takes most of an hour. Check the entries under <<waiting>> before you change anything.
+
+== The workstation
+
+=== The tab went blank, or you reloaded the page
+
+The shell runs inside tmux. Reloading the page or switching tabs re-attaches the same session, so a running command keeps running and its output is still there. Scroll back with the mouse wheel.
+
+If the workstation pod itself restarted, tmux starts a new session. Commands that were running are gone; files are not. Your home directory is on a persistent volume, so `~/fleet`, the mise tools, `~/.bashrc` (with `GITEA_PASSWORD` and `ship`) and your `oc` login are all still there. Rerun the command you lost.
+
+If the restart interrupted `ship`, check where it stopped before you run it again:
+
+[source,bash,subs="attributes+"]
+----
+cd ~/fleet
+git status
+git log --oneline -3 origin/main
+----
+
+If you are still on your branch, run `ship` again; if it stops with `no pull request created`, see <<ship-not-merged>>. If you are on `main` and your commit is on `origin/main`, the change merged. Anything else: see <<ship-not-merged>>.
+
+=== `oc` answers `Unauthorized`
+
+[source,text]
+----
+error: You must be logged in to the server (Unauthorized)
+----
+
+Your login token expired. Repeat the *Copy login command* steps from xref:01-workstation.adoc[Your workstation] and paste the new `oc login` line. Nothing else needs to be redone.
+
+=== The first `mise run validate` is slow, or fails with a Go proxy error
+
+The first run builds the validator from source and downloads its Go modules. On this workstation that takes a few minutes, with little output. Later runs take seconds.
+
+If it stops with a Go proxy error such as `stream error ... INTERNAL_ERROR`, the download failed once. Run `mise run validate` again; it picks up where it stopped. The same applies when the error appears inside `ship`: run `ship` again with the same title.
+
+== Shipping a change
+
+=== `ship` stopped with validator errors
+
+[source,text]
+----
+error POLICY035 stack.pipeline names no element
+at .../values/environments/lab.yaml:3:3
+1 error(s), 0 warning(s)
+----
+
+This is `ship` doing its job: the change would render broken Policies, so nothing was pushed. You are still on your branch. Each `error` line names a rule and, for most rules, the file and line to fix. xref:09-guardrails.adoc[Mistakes stop at the PR] walks through the common ones, and the link:{ps_docs}/reference/rules/[rules reference,window=_blank] explains every rule ID.
+
+Fix the file, fold the fix into your commit, and ship again with the same title:
+
+[source,bash,subs="attributes+"]
+----
+git add -A && git commit --amend --no-edit
+ship "<the same title>"
+----
+
+NOTE: A typo in a layer that many clusters read can print one `RENDER000` error per element per cluster. Read the `POLICY0xx` lines first: they point at the file and line that holds the mistake.
+
+=== `validate` fails with `read Chart.yaml: ... no such file or directory`
+
+[source,text]
+----
+error: load elements: load .../stack/pipelines: read Chart.yaml: open .../stack/pipelines/Chart.yaml: no such file or directory
+----
+
+`stack/pipelines` is a leftover. It happens after you switch away from a branch where `mise run ps -- add` copied an element that never reached `main`, or after you delete an element with `git rm`. Git removes the element's tracked files, but files that `validate` generated there and git ignores (`Chart.lock`, `charts/`) stay on disk, and the validator treats the directory as an element.
+
+If git tracks nothing in that directory, delete it:
+
+[source,bash,subs="attributes+"]
+----
+git ls-files stack/pipelines | head -1   # prints nothing: the element is not in this commit
+rm -rf stack/pipelines
+mise run validate
+----
+
+Put the element's name in place of `pipelines` if the message names another one. CI on GitHub never sees this: it starts from a fresh checkout.
+
+=== `ship` says `run it on a branch, not main`
+
+You committed on `main`. Create a branch from where you are and ship from it; the commit moves with the branch:
+
+[source,bash,subs="attributes+"]
+----
+git switch -c <branch>
+ship "<conventional commit>"
+----
+
+=== `git push` asks for a user name, or authentication fails
+
+[source,text]
+----
+Username for 'http://gitea.gitea.svc:3000':
+----
+
+Press Ctrl-C. Git did not find a working password in `~/.git-credentials`. The usual cause is that `GITEA_PASSWORD` was written to `~/.bashrc` before `oc login`, so it is empty. Check it:
+
+[source,bash,subs="attributes+"]
+----
+grep '^export GITEA_PASSWORD=' ~/.bashrc
+----
+
+If it shows `export GITEA_PASSWORD=''`, read the password again from the Gitea resource and rewrite both places that hold it:
+
+[source,bash,subs="attributes+"]
+----
+sed -i '/^export GITEA_PASSWORD=/d' ~/.bashrc
+echo "export GITEA_PASSWORD='$(oc get gitea gitea -n gitea -o jsonpath='{.status.userPassword}')'" >> ~/.bashrc
+exec bash
+echo "http://{gitea_user}:$GITEA_PASSWORD@gitea.gitea.svc:3000" > ~/.git-credentials
+chmod 600 ~/.git-credentials
+echo "$GITEA_PASSWORD"
+----
+
+The last line must print the password. If it prints nothing, Gitea is not ready yet: see <<lab-app>>. Then run `ship` again.
+
+[[ship-not-merged]]
+=== `ship` stopped with `no pull request created` or `not merged`
+
+`ship` pushed your branch, but the change did not reach `main`. You are still on your branch, and nothing was deleted.
+
+[source,text]
+----
+curl: (22) The requested URL returned error: ...
+ship: no pull request created
+----
+
+Gitea refused to open the pull request, usually because one already exists for that branch from an earlier `ship`.
+
+[source,text]
+----
+curl: (22) The requested URL returned error: ...
+ship: PR #<number> not merged; merge it in Gitea
+----
+
+The pull request exists, but all ten merge attempts, three seconds apart, failed.
+
+Either way, open the pull requests in link:{gitea_url}/{gitea_user}/fleet/pulls[Gitea,window=_blank], open yours, and merge it there. Then bring your clone up to date and delete the branch:
+
+[source,bash,subs="attributes+"]
+----
+git switch main && git pull --prune
+git branch -d <branch>
+git log --oneline -1
+----
+
+If Gitea cannot merge it because `main` changed underneath, close the pull request, and redo the change on a new branch from the current `main`.
+
+[[waiting]]
+== Waiting for Argo CD and ACM
+
+=== A merged change has not arrived
+
+A merge reaches the clusters in three hops, each on its own timer:
+
+[cols="1,2,2"]
+|===
+|Hop |Normal delay |How to check
+
+|ApplicationSet reads fleet files on `main`
+|Up to about 6 minutes. Only matters when a fleet file was added, removed or changed.
+|`oc get applications.argoproj.io -n openshift-gitops`: the `<element>-<cluster>` or `lifecycle-<cluster>` Application exists.
+
+|Application reads `stack/` and `values/` at the fleet file's `revision`
+|Up to about 3 minutes for a branch such as `main`.
+|The Application's synced commit, below, matches `git rev-parse HEAD`.
+
+|ACM copies the Policy to the cluster and evaluates it
+|Shortly after the Application syncs.
+|`oc get policies.policy.open-cluster-management.io -n local-cluster` (or `-n aws-sno-1`) lists it with a compliance state.
+|===
+
+Compare what Argo CD rendered with what you merged:
+
+[source,bash,subs="attributes+"]
+----
+git rev-parse HEAD
+oc get applications.argoproj.io acm-{hub} -n openshift-gitops -o jsonpath='{.status.sync.revision}{"\n"}'
+----
+
+If you do not want to wait, Argo CD has its own refresh mechanism; it is not a PolicyStack feature and changes nothing else. Ask the ApplicationSets to re-read the fleet files now (`policystack` creates the element Applications, `policystack-lifecycle` the `lifecycle-<cluster>` ones):
+
+[source,bash,subs="attributes+"]
+----
+oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
+oc annotate applicationset policystack-lifecycle -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
+----
+
+Ask one Application to re-read its revision now:
+
+[source,bash,subs="attributes+"]
+----
+oc annotate applications.argoproj.io <element>-<cluster> -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite
+----
+
+NOTE: A cluster whose fleet file pins `revision` to a tag, as `aws-sno-1` does in xref:11-change-control.adoc[Roll out a change safely], does not take changes merged to `main` until you move the pin. This is what the pin is for.
+
+=== The ApplicationSet reports an error
+
+If an Application never appears, read the ApplicationSet's error:
+
+[source,bash,subs="attributes+"]
+----
+oc get applicationset policystack -n openshift-gitops \
+  -o jsonpath='{.status.conditions[?(@.type=="ErrorOccurred")].message}{"\n"}'
+----
+
+Use `policystack-lifecycle` in place of `policystack` for a missing `lifecycle-aws-sno-1`.
+
+[cols="2,3"]
+|===
+|What you see |What to do
+
+|No error, nothing happens
+|The fleet file is not on `main`, or its name does not match. The hub reads `fleet/hubs/{hub}.yaml`; a managed cluster reads `fleet/<cluster>.yaml`. For a built cluster, `hub:` must be exactly `{hub}`. Check with `git log --oneline -1 origin/main -- fleet/`.
+
+|Authentication failed, or repository not found
+|Argo CD cannot read the repository. Check that the Secret `policystack-repo` in `openshift-gitops` exists and that its `url` is exactly `{git_repo}`: `oc get secret policystack-repo -n openshift-gitops -o jsonpath='{.data.url}' \| base64 -d`. If the token is wrong, create a new one as in xref:03-install.adoc[Install ACM and PolicyStack] and recreate the Secret.
+
+|A YAML error, a missing `revision`, or a revision that does not exist
+|Fix the fleet file and ship. Until then no cluster on this hub gets Application changes. `ship` runs the validator, which rejects all three, so this only happens to a change that bypassed `ship`.
+|===
+
+== Installing PolicyStack
+
+Run these from `~/fleet`. Inside the repository, mise puts the Helm version your release pins on your `PATH`, and `./install` is the chart.
+
+=== `helm install` fails with `no matches for kind "GitOpsCluster"`
+
+ACM has not finished installing, so its resource types do not exist yet. Helm created nothing. Wait for the MultiClusterHub as in xref:03-install.adoc[Install ACM and PolicyStack], then run the same `helm install` again:
+
+[source,bash,subs="attributes+"]
+----
+oc wait mch/multiclusterhub -n open-cluster-management --for=jsonpath='{.status.phase}'=Running --timeout=20m
+helm install policystack ./install -n openshift-gitops \
+  --set hubName={hub} --set gitRepo={git_repo}
+----
+
+=== `helm install` failed partway, and a rerun says `cannot re-use a name that is still in use`
+
+The failed attempt left a release record named `policystack`. Remove the record and install again:
+
+[source,bash,subs="attributes+"]
+----
+helm list -n openshift-gitops -a
+helm uninstall policystack -n openshift-gitops
+helm install policystack ./install -n openshift-gitops \
+  --set hubName={hub} --set gitRepo={git_repo}
+----
+
+This is safe. Every object the chart creates carries `helm.sh/resource-policy: keep`, so `helm uninstall` removes only the release record and deletes no object. The new install takes over the objects the first attempt created, because they carry the same release name.
+
+=== `... exists and cannot be imported into the current release: invalid ownership metadata`
+
+An object with one of the chart's names was already on the cluster, created by something other than this release. Rerun the install with `--take-ownership` to adopt it; the chart's spec then replaces the object's spec:
+
+[source,bash,subs="attributes+"]
+----
+helm install policystack ./install -n openshift-gitops \
+  --set hubName={hub} --set gitRepo={git_repo} --take-ownership
+----
+
+=== You installed with a wrong `hubName` or `gitRepo`
+
+Both values are stored in the release. Correct one in place, without reinstalling:
+
+[source,bash,subs="attributes+"]
+----
+helm get values policystack -n openshift-gitops
+helm upgrade policystack ./install -n openshift-gitops --reset-then-reuse-values --set hubName={hub}
+----
+
+Use `--set gitRepo={git_repo}` for the repository URL. A wrong `hubName` creates no Applications for the hub, because its fleet file is `fleet/hubs/{hub}.yaml`.
+
+[[lab-app]]
+== Gitea is missing or has no password
+
+The lab's own Argo CD Application, `policystack-lab`, deploys Gitea and the workstation. It is not part of PolicyStack. The Gitea resource can only be created once OLM has registered the Gitea operator, so the first syncs fail and Argo CD retries with growing pauses of up to 5 minutes. Check it:
+
+[source,bash,subs="attributes+"]
+----
+oc get applications.argoproj.io policystack-lab -n openshift-gitops
+oc get gitea gitea -n gitea -o jsonpath='{.status.userPassword}{"\n"}'
+----
+
+When the Application is `Synced` and `Healthy`, the second command prints the password. If the Application is not synced and you do not want to wait for the next retry, start a sync now:
+
+[source,bash,subs="attributes+"]
+----
+oc patch applications.argoproj.io policystack-lab -n openshift-gitops --type merge -p '{"operation":{"sync":{}}}'
+----
+
+Give Gitea a few minutes after the sync to start its database and create `{gitea_user}`. If the password is still empty after that, ask your lab administrator.
+
+== Building `aws-sno-1`
+
+=== NonCompliant and Degraded during the build
+
+For most of an hour after you ship the fleet file, `present-lifecycle-aws-sno-1` is NonCompliant and Argo CD shows `lifecycle-aws-sno-1` Degraded. Both are normal. The last step, `present-ready-aws-sno-1`, reports `Waiting for Hive to install the cluster` until Hive finishes.
+
+Read each step's latest message. The first step that is not Compliant is where the build is:
+
+[source,bash,subs="attributes+"]
+----
+oc get policies.policy.open-cluster-management.io -n local-cluster pstack.present-lifecycle-aws-sno-1 \
+  -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}\{end}'
+----
+
+A step stuck on a template error in `present-credentials-aws-sno-1` means the Secret `aws` in `hive-credentials` is missing. Create it as in xref:06-build-a-cluster.adoc[Build a cluster].
+
+=== The build failed: `ProvisionStopped`
+
+Check whether Hive has given up:
+
+[source,bash,subs="attributes+"]
+----
+oc get clusterdeployment aws-sno-1 -n aws-sno-1 -o jsonpath='{.status.conditions[?(@.type=="ProvisionStopped")]}{"\n"}'
+oc logs -n aws-sno-1 -l hive.openshift.io/install=true -c installer --tail=50
+----
+
+A condition with `"status":"True"` means the install failed. PolicyStack builds with Hive's `installAttemptsLimit: 1`, so Hive does not retry, and a fix to the fleet file never reaches this ClusterDeployment. The usual causes in this lab, all of which the validator cannot see:
+
+* `baseDomain` has a leading dot, or is not your AWS order's `sandboxNNNN.opentlc.com`.
+* The AWS keys in the Secret `aws` are wrong.
+* The AWS account ran out of a quota. The installer log names it.
+
+Recover by destroying the failed cluster and building it again under the same name:
+
+. Add `state: absent` under `hub: {hub}` in `fleet/aws-sno-1.yaml`, change nothing else, and ship, exactly as in xref:15-destroy.adoc[Destroy the cluster]. Keep `install` and `valueFiles`: the destroy finds the cluster's objects through them.
+. Wait for the destroy to finish:
++
+[source,bash,subs="attributes+"]
+----
+oc get policies.policy.open-cluster-management.io -n pstack absent-lifecycle-aws-sno-1 -w
+----
+. Fix the cause. For `baseDomain`, edit the fleet file. For the AWS keys, delete the Secret (`oc delete secret aws -n hive-credentials`) and create it again as in xref:06-build-a-cluster.adoc[Build a cluster].
+. Remove the `state: absent` line, commit the fix with it, and ship. The build starts fresh.
+
+For a short while after the rebuild merges, `present-credentials-aws-sno-1` can report `because it is being terminated`: Namespace `aws-sno-1` from the destroy is still going away. It clears on its own once `oc get ns aws-sno-1` returns NotFound.
+
+If the AWS keys were wrong, the destroy itself can stall at the `destroyed` step, because Hive needs working keys to clean up AWS. The destroy no longer copies the credential, so put the right keys straight into the copy in the cluster's namespace:
+
+[source,bash,subs="attributes+"]
+----
+read -rp 'AWS access key ID: ' AWS_KEY; read -rsp 'AWS secret access key: ' AWS_SECRET; echo
+oc set data secret/aws-sno-1-creds -n aws-sno-1 aws_access_key_id="$AWS_KEY" aws_secret_access_key="$AWS_SECRET"
+----
+
+The full list of lifecycle failures is in the link:{ps_docs}/reference/lifecycle/#troubleshooting[lifecycle reference,window=_blank].
+
+== Starting over on a new environment
+
+Not supported. Your repository lives in this cluster's Gitea, and everything PolicyStack set up lives on this hub, so both end with the lab order. A new order gets a new cluster, a new Gitea, and a new AWS account with a different domain. Start again at xref:01-workstation.adoc[Your workstation].
+
+WARNING: Destroy `aws-sno-1` (xref:15-destroy.adoc[module 15]) before either order ends. If the hub goes first, nothing is left to destroy the cluster, and it keeps running in AWS, and costing money, until the AWS order retires and RHDP wipes the account. If the AWS order goes first, its keys stop working and the destroy cannot finish.

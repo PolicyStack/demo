@@ -1,0 +1,26 @@
+# Gitea for the learner's repository, as RHDP's ocp4_workload_gitea_operator role deploys it.
+# The operator creates user lab-user and publishes its password in .status.userPassword.
+apiVersion: pfe.rhpds.com/v1
+kind: Gitea
+metadata:
+  name: gitea
+  namespace: gitea
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  giteaImage: quay.io/rhpds/gitea
+  giteaImageTag: "1.24.6"
+  giteaVolumeSize: 4Gi
+  postgresqlImage: registry.redhat.io/rhel9/postgresql-16
+  postgresqlImageTag: latest
+  postgresqlVolumeSize: 4Gi
+  giteaSsl: true
+  giteaAdminUser: gitea-admin
+  giteaAdminPasswordLength: 32
+  giteaCreateUsers: true
+  giteaUserNumber: 1
+  giteaGenerateUserFormat: lab-user
+  giteaUserPasswordLength: 16
+  giteaDisableRegistration: true
+  giteaAllowCreateOrganization: false

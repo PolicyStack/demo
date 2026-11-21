@@ -1,0 +1,4 @@
+# Every cluster in the lab reads this layer: the hub and the clusters it builds.
+stack:
+  pipelines:
+    enabled: true

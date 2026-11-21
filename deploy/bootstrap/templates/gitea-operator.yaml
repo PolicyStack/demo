@@ -1,0 +1,44 @@
+# Same objects RHDP's ocp4_workload_gitea_operator role creates.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gitea-operator
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: CatalogSource
+metadata:
+  name: gitea-operator-catalogsource
+  namespace: gitea-operator
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  sourceType: grpc
+  image: {{ .Values.gitea.catalogImage }}
+  displayName: Gitea Operator
+  publisher: Red Hat AgnosticD
+---
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: gitea-operator-og
+  namespace: gitea-operator
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: gitea-operator
+  namespace: gitea-operator
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  channel: stable
+  installPlanApproval: Automatic
+  name: gitea-operator
+  source: gitea-operator-catalogsource
+  sourceNamespace: gitea-operator

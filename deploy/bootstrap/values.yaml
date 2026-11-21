@@ -1,0 +1,7 @@
+# Injected by the RHDP Field Content CI order (ocp4_workload_field_content). The defaults only serve helm template.
+gitops:
+  repoURL: https://github.com/PolicyStack/demo.git
+  revision: main
+
+gitea:
+  catalogImage: quay.io/rhpds/gitea-catalog:v2.1.0@sha256:4db0a36a1075121ffdd5fd1fb68eba8097a7246a58c1f52d9fdbe9b3a6d7d80d

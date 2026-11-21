@@ -1,0 +1,27 @@
+* xref:index.adoc[Welcome]
+
+.Install
+* xref:01-workstation.adoc[1. Your workstation]
+* xref:02-repository.adoc[2. Create your repository]
+* xref:03-install.adoc[3. Install ACM and PolicyStack]
+* xref:04-enroll.adoc[4. Enroll the hub]
+
+.Configure
+* xref:05-first-config.adoc[5. Your first configuration]
+* xref:06-build-a-cluster.adoc[6. Build a cluster]
+* xref:07-operators.adoc[7. Add operators]
+* xref:08-compliance.adoc[8. Compliance as code]
+* xref:09-guardrails.adoc[9. Mistakes stop at the PR]
+* xref:10-new-cluster.adoc[10. Meet your new cluster]
+
+.Operate
+* xref:11-change-control.adoc[11. Roll out a change safely]
+* xref:12-handover.adoc[12. Hand ACM and GitOps to PolicyStack]
+* xref:13-update.adoc[13. Keep PolicyStack current]
+* xref:14-removal.adoc[14. Remove configuration safely]
+* xref:15-destroy.adoc[15. Destroy the cluster]
+* xref:16-teardown.adoc[16. Uninstall PolicyStack]
+* xref:17-wrap-up.adoc[17. What you did]
+
+.Help
+* xref:troubleshooting.adoc[Troubleshooting]

@@ -1,0 +1,138 @@
+= What you did
+:page-duration: 5
+:lab-prs: 17
+ifeval::["{ps_start_version}" != "{ps_version}"]
+:lab-prs: 18
+endif::[]
+
+You configured two OpenShift clusters, built one of them and destroyed it again, and every change went through Git. This page counts what you typed against what it caused, and lists where to go next.
+
+== Module by module
+
+Line counts are the lines you wrote or changed in your repository. Files the launcher copied are not counted.
+
+[cols="1,3,1,4",options="header"]
+|===
+| Module | What you changed | Lines | What it caused
+
+| xref:02-repository.adoc[02]
+| `mise run ps -- install ~/fleet`, then `git push`
+| 0
+| A repository with the framework and four elements from `{ps_start_version}`, recorded in `.copier-answers.yml`.
+
+| xref:03-install.adoc[03]
+| `values/acm/{hub}.yaml`, then `helm install` with two `--set` values
+| 10
+| ACM installed from `redhat-operators`. The install chart added 9 objects to the hub, among them the ApplicationSets `policystack` and `policystack-lifecycle`. No controller.
+
+| xref:04-enroll.adoc[04]
+| `fleet/hubs/{hub}.yaml`
+| 3
+| One Argo CD Application per element for `{hub}`: `acm`, `gitops`, `upgrade`, `user-monitoring`.
+
+| xref:05-first-config.adoc[05]
+| `values/clusters/{hub}.yaml`
+| 9
+| User workload monitoring on the hub, reported by `config-user-monitoring-{hub}` and `ready-user-monitoring-{hub}`. ACM put back a setting you removed by hand.
+
+| xref:06-build-a-cluster.adoc[06]
+| `values/environments/lab.yaml`, one line in `fleet/hubs/{hub}.yaml`, `values/platforms/aws-sno.yaml`, `fleet/aws-sno-1.yaml`. The AWS keys went into a Secret with `oc`, never into Git.
+| 2 + 1 + 27 + 10
+| Policy `present-lifecycle-aws-sno-1` had Hive build a single-node OpenShift cluster on AWS and join it to ACM.
+
+| xref:07-operators.adoc[07]
+| `mise run ps -- add pipelines compliance`, `values/environments/lab.yaml`, then a version pin in `values/clusters/{hub}.yaml`
+| 2 + 5
+| OpenShift Pipelines on the hub, and on `aws-sno-1` when it joined. Pipelines upgrades on the hub now wait for a PR.
+
+| xref:08-compliance.adoc[08]
+| `values/environments/lab.yaml`, twice
+| 6 + 2
+| The Compliance Operator and a CIS scan on every lab cluster, three Policies reporting the result, and one finding waived with its reason in Git.
+
+| xref:09-guardrails.adoc[09]
+| Four deliberate mistakes, none merged
+| 0
+| The validator refused each one, naming the rule and the file and line: POLICY035, POLICY034, POLICY050, POLICY050 with POLICY052.
+
+| xref:10-new-cluster.adoc[10]
+| Nothing
+| 0
+| `aws-sno-1` arrived with Pipelines and the compliance scan already configured from `values/environments/lab.yaml`.
+
+| xref:11-change-control.adoc[11]
+| Two tags, `revision:` in `fleet/aws-sno-1.yaml` four times, a second waiver in `values/environments/lab.yaml`
+| 5 (4 pin moves, 1 waiver)
+| The hub took the waiver at once. `aws-sno-1` took it only when its pin moved, and lost it when the pin moved back.
+
+| xref:12-handover.adoc[12]
+| `values/acm/{hub}.yaml`
+| 7
+| `hub-acm-{hub}`, `install-acm-{hub}` and `install-gitops-{hub}` now manage the hub's own operators. Nothing was reinstalled.
+
+ifeval::["{ps_start_version}" == "{ps_version}"]
+| xref:13-update.adoc[13]
+| `mise run ps -- update`
+| 0
+| A check against upstream. An update arrives as a branch you review and merge like any other change.
+endif::[]
+ifeval::["{ps_start_version}" != "{ps_version}"]
+| xref:13-update.adoc[13]
+| `mise run update --to {ps_version}`, then `ship`
+| 0
+| The framework and every changed element moved from `{ps_start_version}` to `{ps_version}` in one reviewed PR, delivered to both clusters.
+endif::[]
+
+| xref:14-removal.adoc[14]
+| `values/environments/lab.yaml`: pipelines off
+| 1 (optional: 5 replaced by 7)
+| Argo CD removed the pipelines Policies for both clusters. The operator stayed installed, because removal leaves cluster objects in place by default.
+
+| xref:15-destroy.adoc[15]
+| `state: absent` in `fleet/aws-sno-1.yaml`, then the file deleted
+| 1
+| Policy `absent-lifecycle-aws-sno-1` detached the cluster from ACM and had Hive delete everything it built in AWS.
+
+| xref:16-teardown.adoc[16]
+| `oc delete` and `helm uninstall` (optional)
+| 0
+| PolicyStack's objects gone from the hub. What the Policies created on the cluster stayed.
+|===
+
+== The totals
+
+* *Six files, 85 lines of YAML.* After module 12 they held the whole configuration of both clusters, including how to build one of them. Not counting the optional steps, you typed or changed 91 lines in {lab-prs} pull requests, and `ship` validated every one before it merged.
+* *One layer, every cluster.* `values/environments/lab.yaml` configured the hub and `aws-sno-1` together. The new cluster needed no step of its own after it joined.
+* *A cluster is a file.* A 10-line fleet file and a 27-line platform layer built a cluster on AWS. One added line destroyed it.
+* *Every change was a commit, checked before the merge.* `git log` holds who changed what, when and why. Run `git log --oneline` in `~/fleet` to read the whole lab back as commits.
+
+== What PolicyStack did not need
+
+No controller of its own:: The install chart added 9 objects to the hub: a Namespace, a ClusterRole and its binding, two ApplicationSets, a GitOpsCluster, a Placement and two ManagedClusterSetBindings. None of them runs a pod. OpenShift GitOps rendered the Policies, ACM applied them, and Hive, part of ACM's multicluster engine, built and deleted the cluster. All three are Red Hat products.
+No scripts on the clusters:: The elements you used render only ACM Policies, and none of them creates a Job, CronJob or script. The only jobs in the lab were Hive's own: the pods it ran on the hub to read the release image, install the cluster and uninstall it, started from the ClusterDeployment the lifecycle Policy created.
+No console clicks to configure anything:: You opened the consoles to log in and to look. Every change was a file in Git, so it can be reviewed, repeated on the next cluster and reverted.
+No bot or hosted service:: PolicyStack changes in your repository only when you run `mise run ps -- update` and merge the result.
+
+IMPORTANT: If you skipped xref:15-destroy.adoc[Destroy the cluster], `aws-sno-1` is still running and the AWS account is still being charged. Destroy it before the hub or the AWS order retires: Hive needs both to delete what it built.
+
+== Next steps
+
+Do it for real on GitHub::
+The steps are the ones you followed here: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md[Installation,window=_blank]. On GitHub you also get what Gitea could not give you in this lab, set up in link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md#protect-the-repository[Protect the repository,window=_blank]: required `ci` and `pr-title` checks in place of `ship`, a Render Diff comment on every PR, and `CODEOWNERS` on `fleet/`.
+
+Pick more elements::
+The link:https://github.com/PolicyStack/PolicyStack/tree/{ps_start_version}/stack[element catalog,window=_blank] has 44 elements at `{ps_start_version}`, each with a README that lists its settings. Add one with `mise run ps -- add <element>` and turn it on in a layer, as you did with Pipelines. To write your own, read link:{ps_docs}/develop/elements/[Writing an element,window=_blank].
+
+Read the model::
+* link:{ps_docs}/concepts/overview/[How PolicyStack works,window=_blank]: the repository, what lives on the hub, and how a change reaches a cluster.
+* link:{ps_docs}/guides/rollout/[Rolling out changes,window=_blank]: choosing pins for real environments.
+* link:{ps_docs}/guides/lifecycle/[Building clusters,window=_blank]: the other engines and platforms.
+* link:{ps_docs}/reference/rules/[Validator rules,window=_blank]: every check `ship` ran.
+
+Source and issues::
+link:https://github.com/PolicyStack/PolicyStack[PolicyStack on GitHub,window=_blank].
+
+.What you did
+****
+No files changed. Across the lab, {lab-prs} pull requests and 85 lines of YAML in six files built, configured and destroyed a cluster, configured the hub, and left every change in `git log`.
+****

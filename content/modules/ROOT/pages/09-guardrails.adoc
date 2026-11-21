@@ -1,0 +1,248 @@
+= Mistakes stop at the PR
+
+Every change you shipped so far passed through `mise run validate` first: `ship` runs it and stops when it fails. This module shows what that check is for. You make four mistakes that Argo CD and ACM would accept without complaint, one at a time, and watch the validator reject each one before it leaves your workstation.
+
+The validator, `tools/validator` in your repository, is a Go program that renders every element for every fleet file the way Argo CD will, then checks your files and the rendered Policies against PolicyStack's link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/reference/rules.md[validator rules,window=_blank]. It never talks to a cluster. It exists because most PolicyStack mistakes are silent: Helm ignores a key nothing reads, and Argo CD skips a values file that does not exist. Neither reports an error, and the cluster ends up with configuration you did not mean.
+
+About 15 minutes. `aws-sno-1` keeps building in the background, and nothing in this module reaches Gitea or the hub.
+
+== Start a throwaway branch
+
+Make the mistakes on a branch you will delete at the end, and check that it starts green:
+
+[source,bash,subs="attributes+"]
+----
+cd ~/fleet
+git switch main
+git switch -c mistakes
+mise run validate
+----
+
+[source,text]
+----
+...
+ok: no findings
+...
+----
+
+The validator is already built from earlier modules, so each run takes a few seconds. After every mistake you will put the file back with `git checkout -- .`, which discards uncommitted edits to tracked files.
+
+== Mistake 1: a typo in a shared layer
+
+Misspell `pipelines` as `pipeline` in the layer every lab cluster reads:
+
+[source,bash,subs="attributes+"]
+----
+sed -i 's/^  pipelines:/  pipeline:/' values/environments/lab.yaml
+mise run validate
+----
+
+[source,text]
+----
+...
+error POLICY035 stack.pipeline names no element
+    at /home/lab-user/fleet/values/environments/lab.yaml:3:3
+
+1 error(s), 0 warning(s)
+...
+[validate] ERROR task failed
+----
+
+Every key under `stack:` must name an element in `stack/`. POLICY035 points at the file, line and column of the one that does not.
+
+Without the check, Helm would ignore `stack.pipeline`, and the `pipelines` element would find no `enabled: true` in any layer. Argo CD would prune `install-pipelines-{hub}` from the hub, and `aws-sno-1` would arrive without Pipelines. The operator already on `{hub}` would keep running with nothing managing it, because removing a Policy leaves what it created on the cluster (xref:14-removal.adoc[Remove configuration safely] covers that).
+
+Put the file back:
+
+[source,bash,subs="attributes+"]
+----
+git checkout -- .
+----
+
+== Mistake 2: an upgrade hidden in a layer
+
+Say you want every lab cluster on one OpenShift release, so you set it in the shared layer:
+
+[source,bash,subs="attributes+"]
+----
+echo 'version: "4.20.8"' >> values/environments/lab.yaml
+mise run validate
+----
+
+[source,text]
+----
+...
+error POLICY034 version is set in a values layer: only the fleet file may set it
+    at /home/lab-user/fleet/values/environments/lab.yaml:13:10
+
+1 error(s), 0 warning(s)
+...
+----
+
+`version` and `channel` belong in fleet files only. A fleet file's `version` outranks every values layer, so `aws-sno-1` would ignore this line. `{hub}` would not: its fleet file sets no `version`, so the layer's value would apply there, and a release newer than the one running starts an upgrade. That upgrade would show up in the PR as one line in a shared layer, with no change to any fleet file. With POLICY034, the clusters a merge upgrades are exactly the fleet files it changes.
+
+[source,bash,subs="attributes+"]
+----
+git checkout -- .
+----
+
+== Mistake 3: the wrong hub
+
+Mistype the hub that builds `aws-sno-1`:
+
+[source,bash,subs="attributes+"]
+----
+sed -i 's/^hub: demo-hub/hub: demo-hb/' fleet/aws-sno-1.yaml
+mise run validate
+----
+
+[source,text]
+----
+...
+error POLICY050 invalid fleet file: hub "demo-hb" has no hubs/demo-hb.yaml
+    at fleet/aws-sno-1.yaml:2
+
+1 error(s), 0 warning(s)
+...
+----
+
+`hub` names the hub that builds the cluster, by its `hubName`. On `{hub}`, the `policystack-lifecycle` ApplicationSet reads only fleet files whose `hub` is `{hub}`. With `demo-hb`, it would delete `lifecycle-aws-sno-1` and the Policy `present-lifecycle-aws-sno-1`. Deleting a lifecycle Policy removes nothing from the hub, so Hive would carry on, but no hub would be in charge of the cluster any more: a later `state: absent` in this file would destroy nothing, and the AWS resources would keep running. POLICY050 checks that every `hub` has a `fleet/hubs/<hub>.yaml`.
+
+[source,bash,subs="attributes+"]
+----
+git checkout -- .
+----
+
+== Mistake 4: a values file that does not exist
+
+Point `aws-sno-1` at `platforms/aws.yaml` instead of `platforms/aws-sno.yaml`:
+
+[source,bash,subs="attributes+"]
+----
+sed -i 's|platforms/aws-sno.yaml|platforms/aws.yaml|' fleet/aws-sno-1.yaml
+mise run validate
+----
+
+[source,text]
+----
+...
+error POLICY050 invalid fleet file: valueFiles "platforms/aws.yaml": not a file under values/
+    at fleet/aws-sno-1.yaml
+error POLICY052 revision "main" has no values/platforms/aws.yaml, which Argo CD skips
+    at fleet/aws-sno-1.yaml
+error RENDER000 [lifecycle/aws-sno-1] Error: values don't meet the specifications of the schema(s) in the following chart(s):
+lifecycle:
+- install: Must validate "then" as "if" was valid
+- install.hive: platform is required
+- install: Must validate all the schemas (allOf)
+    at /home/lab-user/fleet/lifecycle/values.yaml
+
+3 error(s), 0 warning(s)
+...
+----
+
+One typo, three errors. Read them in order:
+
+* *POLICY050* names the cause: the entry is not a file under `values/`.
+* *POLICY052* checks the same entry from Argo CD's side: at the fleet file's `revision` (`main`, which the validator reads as your branch after it merges) the file is missing, and Argo CD skips missing values files without an error.
+* *RENDER000* is the consequence. The lifecycle chart rendered without the AWS layer, so `install.hive.platform` is missing. Its `at` line names the chart's `values.yaml`, where the rule lives, not the file you broke.
+
+TIP: When the validator prints several errors, fix the first `POLICY` error first. RENDER000 errors often follow from it and go away with it.
+
+Without the check, the lifecycle render would fail on the hub. A render that fails removes nothing: `lifecycle-aws-sno-1` would show `ComparisonError` and keep its last Policy, and every later change to the build would wait until someone noticed. A typo that names a layer of Day-2 settings is worse: the render succeeds without the layer, and every cluster that lists it quietly loses those settings.
+
+[source,bash,subs="attributes+"]
+----
+git checkout -- .
+----
+
+== See what a change renders
+
+A review also needs to show what a correct change will do. On GitHub, PolicyStack's Render Diff workflow comments the rendered difference on a PR. On your workstation, the validator's `preview` target renders one element for one fleet file and prints the result:
+
+[source,bash,subs="attributes+"]
+----
+make -C tools/validator preview ELEMENT=pipelines CLUSTER={hub}
+----
+
+`ELEMENT` is the directory under `stack/`. `CLUSTER` is a fleet file's name without `.yaml`; `{hub}` means `fleet/hubs/{hub}.yaml`. The output, trimmed:
+
+[source,text]
+----
+...
+ok: no findings
+==> /tmp/tmp.../hubs/demo-hub/pipelines.evaluated.yaml <==
+---
+# install-openshift-pipelines-ns (musthave)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openshift-operators
+...
+==> /tmp/tmp.../hubs/demo-hub/pipelines.yaml <==
+...
+kind: Policy
+metadata:
+  name: install-pipelines-demo-hub
+  namespace: pstack
+...
+        kind: OperatorPolicy
+        metadata:
+          name: install-openshift-pipelines
+...
+        spec:
+          versions:
+            - openshift-pipelines-operator-rh.v...
+          remediationAction: enforce
+...
+----
+
+It writes two files to a new directory under `/tmp`, which it does not delete:
+
+* `pipelines.yaml` holds the Placement, PlacementBinding and Policies exactly as Argo CD will apply them to the hub. The `versions` entry is the pin you added in xref:07-operators.adoc[Add operators].
+* `pipelines.evaluated.yaml` holds the objects each ConfigurationPolicy would create on a cluster, with ACM's own templates resolved against an empty cluster.
+
+`preview` turns the element on for the run, so it also shows what an element would do before any layer enables it. Two differences from the real render: its Placement selects every cluster (`name` `Exists`) instead of only `{hub}`, and it runs only the render checks, so run `mise run validate` for the rest.
+
+TIP: `make -C tools/validator preview ELEMENT=compliance CLUSTER=aws-sno-1` shows the compliance Policies `aws-sno-1` will get when it arrives, with your waiver from xref:08-compliance.adoc[Compliance as code] already in the findings templates.
+
+== Clean up
+
+Nothing was committed on the branch, so delete it:
+
+[source,bash,subs="attributes+"]
+----
+git switch main
+git branch -d mistakes
+git status --short
+----
+
+[source,text]
+----
+...
+Deleted branch mistakes (was ...).
+----
+
+`git status --short` prints nothing: your clone is back to what Gitea and the hub have.
+
+NOTE: On GitHub, the same validator runs in the `validate` job of the CI workflow on every PR, and `ci` is a required check in the repository's ruleset (link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md#protect-the-repository[Protect the repository,window=_blank]). A PR with any of these four mistakes fails with the same errors and cannot merge. Without a ruleset, a red PR still merges, so add one. In this lab, `ship` plays that role: it runs the validator before it pushes, and a red result stops it before anything reaches Gitea.
+
+.What you did
+****
+[cols="2,1,3"]
+|===
+|Changed |Lines |Result
+
+|`values/environments/lab.yaml`
+|1, twice, reverted
+|POLICY035 caught a misspelt element; POLICY034 caught an upgrade hidden in a shared layer.
+
+|`fleet/aws-sno-1.yaml`
+|1, twice, reverted
+|POLICY050 caught a hub that does not exist; POLICY050 and POLICY052 caught a values file that does not exist.
+|===
+
+Four one-line mistakes, stopped in seconds on your workstation, each with the file to fix. Without the check, two would have changed clusters with no error, one would have left `aws-sno-1` with no hub in charge, and one would have stuck the lifecycle Application in `ComparisonError`. Nothing reached Gitea.
+****
+
+Next: xref:10-new-cluster.adoc[Meet your new cluster].

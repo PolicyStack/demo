@@ -1,0 +1,139 @@
+= Your workstation
+
+Every PolicyStack change starts on a workstation: you edit files in your repository's clone, check them, and send them to Git. This module prepares the workstation the same way the installation guide prepares any Linux machine: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md#your-workstation[install.md, Your workstation,window=_blank], steps 1 to 3. You need three things:
+
+* *git and make*, with a git identity. The launcher commits under your name, and `mise run validate` runs through make.
+* *mise*, which installs every other tool at the versions the PolicyStack release pins.
+* *oc*, logged in to the cluster as a cluster administrator.
+
+About 10 minutes.
+
+== The workstation tab
+
+Open the *Workstation* tab on the right. It is a bash shell running as `lab-user` in a pod on this cluster.
+
+* Your home directory is on a persistent volume. Files and installed tools survive a pod restart.
+* The shell runs inside tmux. Reloading the page or switching tabs re-attaches the same session, so a running command keeps running.
+* Scroll back with the mouse wheel.
+
+Nothing in the shell is logged in to the cluster yet. Step 3 does that.
+
+== Step 1: git and make, and your git identity
+
+On your own machine you would install git and make from your OS packages (`dnf install -y git make` on RHEL). The workstation image ships git, and the lab copied a `make` binary into it. Check both:
+
+[source,bash,subs="attributes+"]
+----
+git --version
+make --version
+----
+
+[source,text]
+----
+git version 2.52.0
+GNU Make 4.4.1
+...
+----
+
+PolicyStack needs git 2.43 or later. Now tell git who you are. Every commit you make in this lab carries this name, and Gitea shows it next to each change. Use your own name if you like:
+
+[source,bash,subs="attributes+"]
+----
+git config --global user.name "Lab User"
+git config --global user.email lab-user@example.com
+----
+
+== Step 2: mise
+
+PolicyStack does not ask you to install Python, Go, Helm or linters by hand. Each release has a `mise.toml` that pins them, and mise installs exactly those versions: uv and Python for the launcher, Go and Helm for `mise run validate` and the install chart, and the linters CI runs. You get the same tools CI uses, and moving to a new release moves the tools with it.
+
+Install mise and activate it in your shell. These are install.md's commands, unchanged:
+
+[source,bash,subs="attributes+"]
+----
+curl https://mise.run | sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+echo 'eval "$(mise activate bash)"' >> ~/.bashrc
+exec bash
+mise --version
+----
+
+[source,text]
+----
+...
+mise: installed successfully to /home/lab-user/.local/bin/mise
+...
+... linux-x64 (...)
+----
+
+The installer prints its own hint to add an `eval` line to `~/.bashrc`. Skip it: the two `echo` lines above already did that. `exec bash` replaces your shell with one that reads the new `~/.bashrc`, so the lab banner prints again.
+
+The `eval` line is what makes mise useful. Whenever your shell is inside a repository that has a `mise.toml`, mise puts that release's tools first on your `PATH`. In `~/fleet`, `helm` will run the Helm version your PolicyStack release pins.
+
+NOTE: The image's `~/.bashrc` already puts `~/.local/bin` on `PATH`, so the first `echo` adds a duplicate entry here. It does no harm, and on your own machine you need it.
+
+== Step 3: oc, logged in to the cluster
+
+install.md downloads `oc` into `~/.local/bin`. Skip the download: the workstation image ships `oc` 4.20, and `oc` supports a cluster one minor version either side of its own.
+
+Log in with a token from the web console:
+
+. Open the link:{openshift_console_url}[OpenShift console,window=_blank] and log in with the cluster credentials from your lab order.
+. Open the user menu at the top right (your user name) and choose *Copy login command*. A new browser tab opens; log in again if it asks.
+. Choose *Display Token*.
+. Copy the command under *Log in with this token*. It looks like this:
++
+[source,bash,subs="attributes+"]
+----
+oc login --token=sha256~... --server=https://api....:6443
+----
+. Paste it into the Workstation tab and press Enter.
+
+If `oc` says the server uses a certificate signed by an unknown authority and asks whether to use insecure connections, answer `y`.
+
+Check that you are a cluster administrator, and that `oc` and the cluster are within one minor version:
+
+[source,bash,subs="attributes+"]
+----
+oc auth can-i '*' '*' --all-namespaces
+oc version
+----
+
+[source,text]
+----
+yes
+Client Version: 4.20.32
+Kustomize Version: v5.6.0
+Server Version: ...
+Kubernetes Version: ...
+----
+
+`yes` means you can create and change anything on the cluster. Installing ACM and PolicyStack needs that.
+
+install.md ends step 3 with `oc get managedclusters -l local-cluster=true`. Skip it for now. That command applies to a hub that already runs Red Hat Advanced Cluster Management (ACM), and this cluster has none yet. xref:03-install.adoc[Install ACM and PolicyStack] installs ACM, which creates `local-cluster`: the hub's record of itself as a managed cluster. From then on this cluster is your hub, `{hub}`.
+
+TIP: The login token usually expires after 24 hours. If `oc` later answers `Unauthorized`, repeat the *Copy login command* steps. Your files and tools stay where they are. See xref:troubleshooting.adoc[Troubleshooting].
+
+.What you did
+****
+[cols="2,1,3"]
+|===
+|Changed |Lines |Result
+
+|`~/.gitconfig`
+|2 settings
+|Your commits carry your name.
+
+|`~/.bashrc`
+|2
+|mise is on `PATH` and activates per repository.
+
+|`~/.kube/config`
+|written by `oc login`
+|`oc` acts as a cluster administrator.
+|===
+
+You installed one tool, mise. It will fetch everything else PolicyStack needs, at the versions the release pins. Nothing changed on the cluster.
+****
+
+Next: xref:02-repository.adoc[Create your repository].

@@ -1,0 +1,10 @@
+revision: main
+hub: demo-hub
+version: $VERSION
+channel: stable-${VERSION%.*}
+valueFiles:
+  - environments/lab.yaml
+  - platforms/aws-sno.yaml
+install:
+  engine: hive  # keep it here: a destroy that drops valueFiles must still know the engine
+  baseDomain: $BASE_DOMAIN

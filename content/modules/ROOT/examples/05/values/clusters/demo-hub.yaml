@@ -1,0 +1,9 @@
+# The hub's own settings. Read last, without being listed in the fleet file.
+stack:
+  userMonitoring:
+    enabled: true
+    config:
+      prometheus:
+        storage: 10Gi
+      thanosRuler:
+        storage: 5Gi

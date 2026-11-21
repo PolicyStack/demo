@@ -1,0 +1,153 @@
+= Uninstall PolicyStack (optional)
+
+This module is optional. It removes PolicyStack from `{hub}` the way the install guide's https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md#teardown[Teardown section,window=_blank] describes it, so you can see how little there is to remove. Skip it if you want to keep exploring the hub; the lab environment is deleted when it expires either way.
+
+== What uninstalling means
+
+PolicyStack runs no controller. In xref:03-install.adoc[module 3] its Helm chart created 9 objects on the hub, and those objects are all there is to remove:
+
+[cols="2,3"]
+|===
+|Object |Role
+
+|ApplicationSets `policystack` and `policystack-lifecycle`
+|Create the Applications that render Policies from your repository
+
+|Namespace `pstack`
+|Holds the Policies
+
+|GitOpsCluster `argo-acm-importer-global`, Placement `global`
+|Create an Argo CD cluster secret for every ManagedCluster
+
+|ManagedClusterSetBinding `global` (in `openshift-gitops` and in `pstack`)
+|Let the Placements choose from ACM's `global` cluster set
+
+|ClusterRole and ClusterRoleBinding `openshift-gitops-policy-admin`
+|Let Argo CD manage Policies, Placements and PlacementBindings
+|===
+
+Removal happens in two steps:
+
+. Delete the two ApplicationSets. This deletes every Application, and each Application deletes the Policies it rendered, the same chain you saw in xref:14-removal.adoc[module 14] when you turned `pipelines` off. ACM stops applying the Policies, but what they created on the cluster stays, operators included.
+. Once no Policy is left, delete the rest. Every chart object carries the annotation `helm.sh/resource-policy: keep`, so `helm uninstall` removes only Helm's release record and you delete the objects by name.
+
+WARNING: Finish xref:15-destroy.adoc[module 15] first. Deleting the ApplicationSets abandons every cluster this hub built: it keeps running, unmanaged. An abandoned `aws-sno-1` keeps running in your AWS sandbox until the sandbox retires.
+
+Check that the hub has no cluster left to destroy:
+
+[source,bash,subs="attributes+"]
+----
+oc get clusterdeployments -A
+----
+
+[source,text]
+----
+No resources found
+----
+
+If it lists `aws-sno-1`, go back to module 15 and destroy it before you continue.
+
+== Step 1: stop delivery
+
+[source,bash,subs="attributes+"]
+----
+oc delete applicationset policystack policystack-lifecycle -n openshift-gitops
+----
+
+Argo CD now deletes the Applications, and each one deletes its Policies. Watch the Policies go, both the root Policies in `pstack` and the copies ACM made in `local-cluster`:
+
+[source,bash,subs="attributes+"]
+----
+oc get applications.argoproj.io -n openshift-gitops
+oc get policies.policy.open-cluster-management.io -n pstack
+oc get policies.policy.open-cluster-management.io -n local-cluster
+----
+
+Repeat until both Policy commands print `No resources found in ... namespace.` This takes a short while. The Applications list keeps the lab's own Applications, such as `policystack-lab`, which delivered Gitea and the workstation. PolicyStack did not create them.
+
+NOTE: `oc delete applicationset ... --cascade=orphan` is not a way to stop PolicyStack. It deletes only the ApplicationSets. The Applications keep syncing from Git, so PolicyStack keeps managing every cluster. It is only useful to recreate the ApplicationSets without touching the Policies.
+
+=== What stayed on the hub
+
+No element in this lab sets `pruneObjectBehavior`, so it keeps ACM's default, `None`. An OperatorPolicy ignores that setting: deleting it never uninstalls the operator. Removing a Policy therefore leaves its objects where they are. Check a few:
+
+[source,bash,subs="attributes+"]
+----
+oc get mch -A
+oc get pods -n openshift-user-workload-monitoring
+oc get csv -n openshift-compliance
+----
+
+ACM, user workload monitoring and the Compliance Operator are still running, now unmanaged. A hand edit to `cluster-monitoring-config` would no longer be reverted. This is deliberate: uninstalling a configuration tool must not take down what it configured. The rules are in https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/concepts/removal.md#what-happens-on-the-managed-cluster[What happens on the managed cluster,window=_blank].
+
+[%collapsible]
+.Removing an operator as well
+====
+To uninstall an operator through PolicyStack, do it before the teardown, with the element still enabled: set `complianceType: mustnothave` on its OperatorPolicy and ship. The Policy then deletes the Subscription, the CSV and an unused OperatorGroup. What the operator manages stays, so the guide first removes those resources while the operator still runs. See https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/operators.md#stopping-and-uninstalling[Stopping and uninstalling,window=_blank].
+
+After the teardown, use Red Hat's uninstall procedure for the product instead, the same as for an operator installed by hand. Do not uninstall ACM or OpenShift GitOps in this lab: the lab's own `policystack-lab` Application runs on that Argo CD.
+====
+
+== Step 2: remove the rest
+
+[source,bash,subs="attributes+"]
+----
+helm uninstall policystack -n openshift-gitops
+oc delete gitopscluster argo-acm-importer-global -n openshift-gitops
+oc delete placement global -n openshift-gitops
+oc delete managedclustersetbinding global -n openshift-gitops
+oc delete clusterrolebinding,clusterrole openshift-gitops-policy-admin
+oc delete namespace pstack
+----
+
+* Deleting the GitOpsCluster makes ACM remove the cluster secrets it created in `openshift-gitops`, unless another GitOpsCluster selects the same clusters.
+* The second ManagedClusterSetBinding `global` lives in `pstack` and goes with the namespace.
+
+The install guide says to skip any object you created yourself and adopted with `helm install --take-ownership`. In module 3 the hub had no ACM yet, so the chart created all 9 objects and you delete all of them.
+
+The repository Secret is the one object you created outside the chart. Argo CD no longer has anything that reads your repository, so delete it too:
+
+[source,bash,subs="attributes+"]
+----
+oc delete secret policystack-repo -n openshift-gitops
+----
+
+The ACM and GitOps operators were installed in module 3 with `helm template | oc apply`, which leaves no Helm release, so there is nothing else to uninstall.
+
+== What is left
+
+[cols="2,3"]
+|===
+|Left in place |Why
+
+|Your `fleet` repository in link:{gitea_url}[Gitea,window=_blank]
+|It holds every setting and its full history. PolicyStack's state lives in Git, not on the hub.
+
+|ACM, the MultiClusterHub and OpenShift GitOps
+|Red Hat products that PolicyStack used and did not own
+
+|What the Policies created
+|User workload monitoring, the Compliance Operator and its scan settings, the Pipelines operator (unless you uninstalled it in module 14), all running unmanaged
+|===
+
+Because the configuration lives in Git, putting PolicyStack back is the same as installing it: recreate the repository Secret and run the `helm install` from module 3. The ApplicationSets read the same fleet files and render the same Policies with the same names.
+
+.What you did
+****
+[cols="2,1,3"]
+|===
+|Changed |Lines |Result
+
+|Git
+|0
+|Nothing. The repository is untouched.
+
+|Commands on the hub
+|8
+|The 9 chart objects and the repository Secret are gone, and so are every Application and Policy PolicyStack rendered. Everything those Policies configured keeps running.
+|===
+
+One command stopped delivery, six removed the chart's objects and one removed the repository Secret. The operators and the configuration they run were left as they were.
+****
+
+Next: xref:17-wrap-up.adoc[What you did].

@@ -1,0 +1,282 @@
+= Destroy the cluster
+
+In module 06 one fleet file made the hub build `aws-sno-1`. The same file deletes it. You add one line, `state: absent`, and the hub detaches the cluster from ACM, has Hive delete every AWS resource it created, and cleans up what it copied onto the hub. The destroy itself needs no AWS login and no console. You open AWS only at the end, to check.
+
+IMPORTANT: Do this module before the AWS order or the hub retires. Hive deletes the cloud resources with the AWS keys from your order. Once the order retires, those keys stop working and the destroy cannot finish. Until the cluster is gone, the AWS account is charged back to your cost center.
+
+== How a destroy works
+
+The fleet file's `state` key has two values. `present`, the default, builds the cluster and keeps it as Git describes it. `absent` destroys it. The same Argo CD Application, `lifecycle-aws-sno-1`, renders either case, so changing `state` swaps one Policy on the hub for another:
+
+* Policy `present-lifecycle-aws-sno-1`, which built the cluster, is deleted. Deleting it removes nothing it created.
+* Policy `absent-lifecycle-aws-sno-1` takes its place. Its six steps run in order, and each waits until the one before it is Compliant:
+
+[cols="1,1,4",options="header"]
+|===
+| Step | Mode | What it does
+
+| `guard` | InformOnly | Refuses to go on if `aws-sno-1` was not built by this hub's lifecycle
+| `detach` | enforce | Deletes the ManagedCluster while the cluster still runs, so ACM's agents remove themselves. The cluster's Day-2 Applications and Policies go with it.
+| `detached` | InformOnly | Waits for the ManagedCluster to be gone
+| `destroy` | enforce | Deletes the ClusterDeployment. Hive then deletes the cloud resources with the copied AWS keys.
+| `destroyed` | InformOnly | Waits for Hive to finish
+| `cleanup` | enforce | Deletes Namespace `aws-sno-1`, with the Secrets the build copied into it
+|===
+
+The Policy is Compliant when the cluster is gone. Only then do you delete the fleet file.
+
+.Why a Policy can destroy a cluster, and only this one
+[%collapsible]
+====
+A Policy step with `mustnothave` and `enforce` tells ACM that an object must not exist. ACM deletes it. The `destroy` step does this to ClusterDeployment `aws-sno-1`. Hive does not let the ClusterDeployment go until it has deleted the cluster's cloud resources, so `destroyed` waits for Hive and not for an API call.
+
+When the hub built the cluster, the `cluster` step wrote the annotation `lifecycle.policystk.io/hub: {hub}` on the ClusterDeployment. The `guard` step checks for it. A cluster that was imported or built by hand has no such annotation, and the guard stops the chain with `not built by lifecycle (no lifecycle.policystk.io/hub annotation); refusing to detach it`. A fleet file can only destroy a cluster its hub built.
+
+Model and details: link:{ps_docs}/concepts/lifecycle/[Cluster lifecycle,window=_blank], section "Destroy and abandon".
+====
+
+== Record the infra ID
+
+Hive names every AWS resource of the cluster after its infra ID, the cluster name plus a random suffix. You use it at the end to check AWS. The `destroy` step deletes the ClusterDeployment that holds it, so read it now:
+
+[source,bash,subs="attributes+"]
+----
+INFRA_ID=$(oc get clusterdeployment aws-sno-1 -n aws-sno-1 -o jsonpath='{.spec.clusterMetadata.infraID}')
+echo "$INFRA_ID"
+----
+
+[source,text]
+----
+aws-sno-1-...
+----
+
+Write it down. A shell variable does not survive a new terminal.
+
+== Mark the cluster absent
+
+Look at the fleet file first. Module 11 left it on `revision: main`:
+
+[source,bash,subs="attributes+"]
+----
+cd ~/fleet
+git switch -c destroy-aws-sno-1
+cat fleet/aws-sno-1.yaml
+----
+
+[source,text]
+----
+revision: main
+hub: demo-hub
+version: ...
+channel: stable-...
+valueFiles:
+  - environments/lab.yaml
+  - platforms/aws-sno.yaml
+install:
+  engine: hive  # keep it here: a destroy that drops valueFiles must still know the engine
+  baseDomain: sandbox....opentlc.com
+----
+
+Add `state: absent` under `hub:` and change nothing else:
+
+[source,bash,subs="attributes+"]
+----
+sed -i '/^hub: demo-hub$/a state: absent' fleet/aws-sno-1.yaml
+git diff
+----
+
+[source,text]
+----
+...
+@@ -1,5 +1,6 @@
+ revision: main
+ hub: demo-hub
++state: absent
+ version: ...
+ channel: stable-...
+ valueFiles:
+----
+
+WARNING: Keep `install` and `valueFiles` exactly as they are. The absent Policy finds the cluster's objects through `install.engine` and the layers that complete it. Without them it would fall back to the `hypershift` engine, look for a HostedCluster that never existed, and report Compliant while the ClusterDeployment and its AWS resources keep running. In this lab `engine: hive` sits in the fleet file, so dropping only `valueFiles` fails validation with `install.hive: platform is required`. Dropping `install` and `valueFiles` together passes validation and leaves the cluster running.
+
+Ship it:
+
+[source,bash,subs="attributes+"]
+----
+git add -A && git commit -m "feat: destroy aws-sno-1"
+ship "feat: destroy aws-sno-1"
+----
+
+[source,text]
+----
+...
+ok: no findings
+...
+merged PR #...: feat: destroy aws-sno-1 (...)
+----
+
+== Watch the destroy
+
+The `lifecycle-aws-sno-1` Application picks up the change within about 6 minutes. Argo CD then deletes `present-lifecycle-aws-sno-1` and creates `absent-lifecycle-aws-sno-1`.
+
+TIP: If you do not want to wait, ask Argo CD to re-read the fleet files now. This is Argo CD's own refresh annotation, on the ApplicationSet that turns fleet files into lifecycle Applications: `oc annotate applicationset policystack-lifecycle -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite`
+
+Watch the Policy until it turns Compliant. Press kbd:[Ctrl+C] to stop watching:
+
+[source,bash,subs="attributes+"]
+----
+oc get policies.policy.open-cluster-management.io -n pstack absent-lifecycle-aws-sno-1 -w
+----
+
+In a second terminal window, or after you stop the watch, read where the chain is. ACM's copy of the Policy in the hub's own namespace, `local-cluster`, reports each step with its latest message:
+
+[source,bash,subs="attributes+"]
+----
+oc get policies.policy.open-cluster-management.io -n local-cluster pstack.absent-lifecycle-aws-sno-1 \
+  -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}\{end}'
+----
+
+The output has one line per step, from `absent-guard-aws-sno-1` to `absent-cleanup-aws-sno-1`. Read the first one that is not Compliant: that is where the destroy is. The steps after it are pending.
+
+What you see, in order:
+
+. *Detach, a few minutes.* The ManagedCluster goes, and with it the cluster's Day-2 Applications and Policies. These two commands stop listing `aws-sno-1`, apart from `lifecycle-aws-sno-1`:
++
+[source,bash,subs="attributes+"]
+----
+oc get managedclusters
+oc get applications.argoproj.io -n openshift-gitops | grep aws-sno-1
+----
+. *Destroy, usually within 20 minutes.* Hive creates a ClusterDeprovision and runs an uninstall pod:
++
+[source,bash,subs="attributes+"]
+----
+oc get clusterdeprovision -n aws-sno-1
+oc get pods -n aws-sno-1
+----
++
+Once the pod is Running, follow the uninstaller as it deletes the AWS resources one by one:
++
+[source,bash,subs="attributes+"]
+----
+oc logs -f -n aws-sno-1 -l hive.openshift.io/uninstall=true -c deprovision
+----
+. *Cleanup, shortly after.* Namespace `aws-sno-1` is deleted, so the commands above start returning NotFound. The Policy turns Compliant.
+
+In the link:{openshift_console_url}[OpenShift console,window=_blank], ACM's *Governance* page shows `absent-lifecycle-aws-sno-1`, and *Infrastructure > Clusters* stops listing `aws-sno-1` once Hive is done.
+
+.If the Policy stays NonCompliant
+[%collapsible]
+====
+Run the step command above and read the first step that is not Compliant.
+
+* *`absent-destroyed-aws-sno-1` stays NonCompliant* and `oc get clusterdeployment aws-sno-1 -n aws-sno-1 -o yaml` shows `DeprovisionLaunchError`, or the ClusterDeprovision shows `AuthenticationFailure`: Hive cannot log in to AWS. Usually the AWS order retired and its keys no longer work. If the keys are only wrong, fix them in Secret `aws-sno-1-creds` in namespace `aws-sno-1` directly; the absent Policy no longer copies the credential.
+* *Nothing happens at all:* check that no values layer sets `global.remediationAction: inform`. That turns the lifecycle Policy to inform, and an inform Policy destroys nothing.
+
+Every symptom and fix: link:{ps_docs}/reference/lifecycle/[Lifecycle keys,window=_blank], section "Troubleshooting".
+====
+
+== Delete the fleet file
+
+Wait until `absent-lifecycle-aws-sno-1` is Compliant:
+
+[source,bash,subs="attributes+"]
+----
+oc get policies.policy.open-cluster-management.io -n pstack absent-lifecycle-aws-sno-1
+----
+
+WARNING: Do not delete the fleet file before the Policy is Compliant. Deleting it deletes the Policy, which stops the destroy halfway: the hub forgets the cluster, and whatever Hive has not yet deleted keeps running in AWS.
+
+Once it is Compliant, delete the file. Leaving it would keep the absent Policy running, and that Policy would delete any Namespace named `aws-sno-1` that someone creates later.
+
+[source,bash,subs="attributes+"]
+----
+cd ~/fleet
+git switch -c remove-aws-sno-1
+git rm -q fleet/aws-sno-1.yaml
+git commit -m "chore: remove the destroyed aws-sno-1"
+ship "chore: remove the destroyed aws-sno-1"
+----
+
+[source,text]
+----
+...
+ok: no findings
+...
+merged PR #...: chore: remove the destroyed aws-sno-1 (...)
+----
+
+Within about 6 minutes Argo CD deletes Application `lifecycle-aws-sno-1`, and the absent Policy with it. No Application or Policy names `aws-sno-1` any more:
+
+[source,bash,subs="attributes+"]
+----
+oc get applications.argoproj.io -n openshift-gitops | grep aws-sno-1
+oc get policies.policy.open-cluster-management.io -A | grep aws-sno-1
+----
+
+Both commands print nothing.
+
+TIP: To build a new cluster under the same name instead, you would remove `state: absent` again once the destroy is Compliant. The guard finds nothing left, and the build starts fresh. This is also how you recover from a failed install.
+
+== Check AWS
+
+Confirm in AWS itself that nothing is left running.
+
+. Open the AWS console with the console URL, user name and password from your AWS order's details page.
+. Switch the region to *US East (Ohio)*, `us-east-2`, where the lab built the cluster.
+. Open *EC2 > Instances* and search for your infra ID.
+
+No instance is in state Running. AWS keeps terminated instances in the list for a while with state Terminated; they cost nothing. The Route 53 hosted zone `sandboxNNNN.opentlc.com` stays: it belongs to your AWS order, and the installer only removed the records it added.
+
+You can retire the AWS order now. Retiring it also wipes the account.
+
+== What is left
+
+The destroy deletes what lifecycle created. It never deletes what you created yourself:
+
+[cols="2,3,3",options="header"]
+|===
+| Left | Why | Remove it
+
+| Secret `aws` in namespace `hive-credentials` on the hub
+| Destroy never deletes a credential: other clusters may use it
+a| [source,bash]
+----
+oc delete namespace hive-credentials
+----
+
+| The SSH key pair `~/.ssh/aws-sno-1` in the workstation
+| You generated it in module 06
+a| [source,bash]
+----
+rm ~/.ssh/aws-sno-1 ~/.ssh/aws-sno-1.pub
+----
+
+| `values/platforms/aws-sno.yaml` in Git
+| A layer for the next AWS cluster. Nothing reads it now.
+| Keep it, or `git rm` it in a later change
+
+| `values/environments/lab.yaml` in Git
+| The hub still reads it
+| Keep it
+|===
+
+.What you did
+****
+[cols="2,1,3",options="header"]
+|===
+| File | Lines | What it caused
+
+| `fleet/aws-sno-1.yaml`
+| +1 (`state: absent`)
+| The hub detached the cluster from ACM, Hive deleted every AWS resource it had created, and the hub deleted the cluster's namespace, Secrets, Day-2 Applications and Policies
+
+| `fleet/aws-sno-1.yaml`
+| deleted (11 lines)
+| Argo CD deleted the lifecycle Application and its Policy
+|===
+
+Two changes, two `ship` commands. From build to destroy, one fleet file decided whether `aws-sno-1` existed: 10 lines built it, 1 more line destroyed it.
+****
+
+Next: xref:16-teardown.adoc[Uninstall PolicyStack (optional)].

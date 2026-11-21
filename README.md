@@ -1,0 +1,62 @@
+# PolicyStack lab
+
+A self-paced lab for [PolicyStack](https://github.com/PolicyStack/PolicyStack) on the Red Hat Demo Platform (RHDP). The learner installs PolicyStack on a fresh OpenShift cluster exactly as the [installation guide](https://policystk.io/start/install/) describes, configures it from Git, builds a second cluster on AWS from one fleet file, and destroys it again. About five hours, most of it self-paced; the cluster build runs in the background.
+
+Nothing is preinstalled for the learner beyond what the guide needs: a Git server, a terminal and the guide itself. ACM and PolicyStack are installed by the learner.
+
+## Ordering
+
+Each learner needs two RHDP orders:
+
+| Order | Settings |
+|---|---|
+| **Field Content CI** | Repository `https://github.com/PolicyStack/demo.git`, revision: a lab release tag (`lab-X.Y.Z`), path `deploy/bootstrap`, **Deploy Showroom** ticked |
+| **AWS Blank Open Environment** | Defaults. The learner pastes its keys and Route 53 domain into the lab in module 6 |
+
+Order from a tag, never `main`: Argo CD keeps each lab in sync with the revision it was ordered at, so a change to `deploy/` on `main` would reach every running lab and can restart the learner's workstation.
+
+One learner per cluster. A cluster runs one MultiClusterHub, and the install chart's objects have fixed names.
+
+## What the order deploys
+
+RHDP's `field-content` Application renders `deploy/bootstrap`, which creates only what the default OpenShift GitOps controller may create:
+
+| Object | Why |
+|---|---|
+| Namespace, CatalogSource, OperatorGroup and Subscription `gitea-operator` | The Gitea operator, as RHDP's `ocp4_workload_gitea_operator` installs it (catalog v2.1.0) |
+| Role and RoleBinding `argocd-gitea` in `gitea`, RoleBinding `argocd-admin` in `workstation` | Let the controller create the Gitea CR and the workstation. Nothing cluster-wide |
+| Application `policystack-lab` | Syncs `deploy/lab` with retries. The Gitea CRD exists only after OLM installs the operator, and `field-content` never retries |
+
+`deploy/lab` holds the Gitea instance (user `lab-user`, password in the CR status) and the workstation: RHDP's Showroom terminal image with `make` added, a 10Gi home, opened in Showroom's **Workstation** tab.
+
+The workstation's Route has no login of its own, the same as Showroom's built-in terminal. Once the learner runs `oc login`, anyone with the URL has their cluster-admin session until the environment is retired.
+
+## Repository
+
+| Path | What |
+|---|---|
+| `site.yml`, `ui-config.yml`, `content/` | The Showroom guide (Antora). RHDP requires these at the root |
+| `content/antora.yml` | Lab attributes. `ps_start_version` is the PolicyStack release the learner installs; `ps_version` is the release module 13 updates to |
+| `content/modules/ROOT/examples/` | Every file the learner writes, included by the pages and validated by CI |
+| `deploy/bootstrap/` | Helm chart the order's path points at |
+| `deploy/lab/` | Plain manifests: Gitea and the workstation |
+| `.github/workflows/ci.yml` | Lints the charts, builds the guide with Showroom's Antora image, and runs the learner's path through the real launcher and validator |
+
+Build the guide locally:
+
+```sh
+podman run --rm -v "$PWD:/antora:z" -w /antora --entrypoint antora quay.io/rhpds/antora:v1.3.0 site.yml
+```
+
+## Keeping the lab current
+
+For each PolicyStack release, by hand:
+
+1. Open a PR that sets `ps_version` in `content/antora.yml` to the new release. Module 13 then runs a real update from `ps_start_version`.
+2. Read the release notes and diff what the guide follows: `git diff <old>..<new> -- docs/start/install.md docs/guides/lifecycle.md install/ lifecycle/ stack/{user-monitoring,pipelines,compliance}/`.
+3. CI must pass: the `lab-path` job installs `ps_start_version` and validates every file the guide shows.
+4. Run one order end to end, then tag `lab-X.Y.Z`.
+
+To start learners on the new release, raise `ps_start_version` to it as well.
+
+Infrastructure pins are bumped by hand, each with one test order: the terminal and `s2i-base` image digests in `deploy/lab/workstation.yaml`, the Gitea catalog digest in `deploy/bootstrap/values.yaml` and `giteaImageTag` in `deploy/lab/gitea.yaml`.

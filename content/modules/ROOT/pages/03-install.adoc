@@ -1,0 +1,328 @@
+= Install ACM and PolicyStack
+
+Your hub needs two things before PolicyStack can manage anything:
+
+. *Red Hat Advanced Cluster Management (ACM)*. ACM applies Policies to clusters and reports whether each cluster complies. Your lab cluster has OpenShift GitOps (Argo CD) already, installed by RHDP, but no ACM.
+. *PolicyStack's install chart*. One `helm install` that points the hub's Argo CD at your repository.
+
+Both follow the "Install the operators" and "Install PolicyStack" steps of the link:{ps_docs}/start/install/#install-the-operators[installation guide,window=_blank], taking the *Hub that already runs GitOps* path because RHDP installed GitOps for you. Allow about 30 minutes, most of it waiting for ACM to start.
+
+NOTE: The *Hub that already runs GitOps* tab is newer than some copies of the guide. If yours shows only *New hub* and *Hub that already runs ACM and GitOps*, follow this page. That older text installs ACM from OperatorHub instead of running the operators chart, and module 12 relies on the names the chart creates.
+
+Run everything from your repository:
+
+[source,bash,subs="attributes+"]
+----
+cd ~/fleet
+----
+
+== Install the operators
+
+=== Check what RHDP installed
+
+Your repository carries a small chart, `install/operators`, that installs ACM and OpenShift GitOps with exactly the names and settings the `acm` and `gitops` elements expect. That matters later: in xref:12-handover.adoc[Hand ACM and GitOps to PolicyStack] the elements adopt these objects in place, and nothing is installed twice.
+
+The chart always renders both operators. On a cluster that already runs GitOps, it must match the GitOps you have. If it doesn't, it adds a second OperatorGroup next to RHDP's, and OLM marks the running GitOps operator `Failed` with `TooManyOperatorGroups` and stops upgrading it. So look first:
+
+[source,bash,subs="attributes+"]
+----
+oc get subscriptions.operators.coreos.com -A \
+  -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,PACKAGE:.spec.name,CHANNEL:.spec.channel,SOURCE:.spec.source \
+  | grep -E 'advanced-cluster-management|openshift-gitops-operator'
+oc get operatorgroups -n openshift-gitops-operator
+----
+
+[source,text]
+----
+openshift-gitops-operator   openshift-gitops-operator   openshift-gitops-operator   latest   redhat-operators
+NAME                           AGE
+openshift-gitops-operator-og   ...
+----
+
+The first command is the guide's compatibility check with a `SOURCE` column added. It finds no ACM Subscription, as expected. Compare the GitOps line with what the `gitops` element expects:
+
+[cols="2,3,3,3,1,2",options="header"]
+|===
+| | Namespace | OperatorGroup | Subscription | Channel | Catalog
+| RHDP installed | `openshift-gitops-operator` | `openshift-gitops-operator-og` | `openshift-gitops-operator` | `latest` | `redhat-operators`
+| `gitops` element expects | `openshift-gitops-operator` | *`openshift-gitops-operator`* | `openshift-gitops-operator` | `latest` | `redhat-operators`
+|===
+
+One difference: the OperatorGroup name. One values setting fixes it, and nothing on the cluster is renamed.
+
+.If your output differs from the table
+[%collapsible]
+====
+If the namespace, the Subscription name or the catalog (`SOURCE`) differs, leave RHDP's GitOps alone and render ACM only. Write the file in the next step anyway, then run this loop in place of the one under <<_run_the_operators_chart>>:
+
+[source,bash,subs="attributes+"]
+----
+until helm template install/operators -f stack/acm/values.yaml -f stack/gitops/values.yaml \
+      -f values/acm/{hub}.yaml --set stack.gitops.operatorPolicies.gitops=null | oc apply -f -; do sleep 30; done
+----
+
+In module 12, leave the `gitops` element off and hand over `acm` only.
+====
+
+=== Write the hub's operator settings
+
+A *values layer* is a YAML file under `values/` that turns PolicyStack elements on and configures them. Settings for an element go under `stack.<element>`. This layer holds two settings for the hub's own operators:
+
+* `availabilityConfig: Basic` runs ACM with single replicas. The default, `High`, runs extra replicas of ACM's components, which a one-cluster lab doesn't need.
+* `operatorGroup.name` tells the chart, and later the `gitops` element, to use RHDP's OperatorGroup.
+
+Create it on a branch and ship it, the same three steps you will use for every change in this lab:
+
+[source,bash,subs="attributes+"]
+----
+git switch -c hub-operators
+mkdir -p values/acm
+cat > values/acm/{hub}.yaml <<'EOF'
+include::example$03/values/acm/demo-hub.yaml[]
+EOF
+git add -A && git commit -m "feat: add operator settings for {hub}"
+ship "feat: add operator settings for {hub}"
+----
+
+.values/acm/{hub}.yaml
+[source,yaml,subs="attributes+"]
+----
+include::example$03/values/acm/demo-hub.yaml[]
+----
+
+[source,text]
+----
+[validate] $ make -C tools/validator validate BASE_BRANCH="${BASE_BRANCH:-main}"
+...
+go build -trimpath -o bin/policystack-validator ./cmd/policystack-validator
+...
+merged PR #1: feat: add operator settings for demo-hub (...)
+----
+
+The first `mise run validate` builds the validator from source, so it takes 2 to 3 minutes. Later runs take seconds. You won't see an `ok: no findings` line yet: the validator checks clusters, and no fleet file names one. xref:04-enroll.adoc[Module 4] adds the first.
+
+TIP: If the build fails with `stream error ... INTERNAL_ERROR`, the Go module proxy dropped a download. Run the same `ship` line again; you are still on the branch.
+
+No cluster reads this file yet. The operators chart reads it from your clone in the next step, and module 4 lists it in the hub's fleet file so the elements read it too. Either way, the setting lives in Git from the start.
+
+[#_run_the_operators_chart]
+=== Run the operators chart
+
+`helm template` renders the chart and `oc apply` creates what it rendered. This leaves no Helm release behind, so after handover only the elements own these objects.
+
+[source,bash,subs="attributes+"]
+----
+until helm template install/operators -f stack/acm/values.yaml -f stack/gitops/values.yaml \
+      -f values/acm/{hub}.yaml | oc apply -f - && oc get argocd/openshift-gitops -n openshift-gitops; do sleep 30; done
+----
+
+The chart renders seven objects: the two Namespaces, the two OperatorGroups (RHDP's name for GitOps), the two Subscriptions (ACM on channel `release-2.17`, GitOps on `latest`, both with automatic approval) and a `MultiClusterHub` with `availabilityConfig: Basic`. `oc apply` updates RHDP's GitOps objects in place and creates the ACM ones.
+
+The first passes fail with `no matches for kind "MultiClusterHub"`: the MultiClusterHub is ACM's own resource type, and it exists only once the ACM operator has installed. The loop retries every 30 seconds and ends after the pass that creates the MultiClusterHub, usually within a few minutes.
+
+NOTE: `oc` may warn that an object is missing the `kubectl.kubernetes.io/last-applied-configuration` annotation. That is expected for objects RHDP created without `oc apply`, and `oc` adds the annotation itself.
+
+.If the loop never ends
+[%collapsible]
+====
+Stop it with Ctrl+C and read the `oc` error. The usual cause is a catalog that doesn't offer the package:
+
+[source,bash,subs="attributes+"]
+----
+oc get packagemanifest advanced-cluster-management openshift-gitops-operator -n openshift-marketplace
+----
+
+`NotFound` means the `redhat-operators` catalog isn't reachable. See xref:troubleshooting.adoc[Troubleshooting].
+====
+
+Check that GitOps still has one OperatorGroup and a healthy operator:
+
+[source,bash,subs="attributes+"]
+----
+oc get operatorgroups,csv -n openshift-gitops-operator
+----
+
+Expect one OperatorGroup, `openshift-gitops-operator-og`, and the GitOps CSV in phase `Succeeded`.
+
+Now wait for ACM. The MultiClusterHub takes about 10 minutes:
+
+[source,bash,subs="attributes+"]
+----
+oc wait mch/multiclusterhub -n open-cluster-management --for=jsonpath='{.status.phase}'=Running --timeout=20m
+oc wait argocd/openshift-gitops -n openshift-gitops --for=jsonpath='{.status.phase}'=Available --timeout=10m
+----
+
+[source,text]
+----
+multiclusterhub.operator.open-cluster-management.io/multiclusterhub condition met
+argocd.argoproj.io/openshift-gitops condition met
+----
+
+.While you wait: how PolicyStack works
+[%collapsible]
+====
+PolicyStack has three kinds of files, all in your repository:
+
+[cols="1,2,3",options="header"]
+|===
+| File | Where | What it does
+| Element | `stack/<element>/` | A Helm chart that turns settings for one product into ACM Policies. Every element ships off. You picked `user-monitoring` in module 2; `acm`, `gitops` and `upgrade` come with every repository.
+| Layer | `values/**.yaml` | Turns elements on and configures them. `values/acm/{hub}.yaml`, which you wrote above, is one.
+| Fleet file | `fleet/<cluster>.yaml`, or `fleet/hubs/<hub>.yaml` for the hub | Enrolls one cluster: which Git revision it reads and which layers, in order.
+|===
+
+The install chart you run next creates an Argo CD ApplicationSet. For every cluster with a fleet file, it creates one Argo CD Application per element, named `<element>-<cluster>`. Each Application renders its element's Policies into the namespace `pstack` on the hub. ACM then copies each Policy into the namespace named after the cluster, where the cluster's ACM agent picks it up, applies it and reports compliance.
+
+For the hub, once module 5 turns user workload monitoring on, that looks like this:
+
+[source,text]
+----
+Application   openshift-gitops/user-monitoring-demo-hub
+├─ Placement         pstack/user-monitoring-demo-hub           selects the hub only
+├─ PlacementBinding  pstack/user-monitoring-demo-hub
+├─ Policy            pstack/config-user-monitoring-demo-hub    → local-cluster/pstack.config-user-monitoring-demo-hub
+└─ Policy            pstack/ready-user-monitoring-demo-hub     → local-cluster/pstack.ready-user-monitoring-demo-hub
+----
+
+Every Application deploys to the hub. Argo CD never connects to a managed cluster; only ACM changes clusters, through the Policies. The hub is a managed cluster too: ACM calls it `local-cluster`, which is why PolicyStack gives it a name of its own, `{hub}`.
+
+More: link:{ps_docs}/concepts/overview/[How PolicyStack works,window=_blank].
+====
+
+== Install PolicyStack
+
+=== Let Argo CD read your repository
+
+Your `fleet` repository is private, so Argo CD needs credentials to read it. Give it a Gitea token that can only read repositories. Your password stays on the workstation.
+
+[source,bash,subs="attributes+"]
+----
+TOKEN=$(curl -fsS -u "{gitea_user}:$GITEA_PASSWORD" -H 'Content-Type: application/json' \
+  -d '{"name": "argocd", "scopes": ["read:repository"]}' \
+  http://gitea.gitea.svc:3000/api/v1/users/{gitea_user}/tokens | jq -r .sha1)
+echo "${#TOKEN}"
+----
+
+[source,text]
+----
+40
+----
+
+IMPORTANT: If it prints `0`, Gitea created no token. The usual cause is a rerun: Gitea refuses a second token with the same name. Change `argocd` to another name and run the block again before you create the Secret. A Secret with an empty password shows up only in module 4, when the ApplicationSet cannot read your repository.
+
+Store it in an Argo CD repository Secret. The label tells Argo CD what the Secret is, and `url` must equal the repository URL you pass to the install chart:
+
+[source,bash,subs="attributes+"]
+----
+oc apply -f - <<EOF
+apiVersion: v1
+kind: Secret
+metadata:
+  name: policystack-repo
+  namespace: openshift-gitops
+  labels:
+    argocd.argoproj.io/secret-type: repository
+stringData:
+  type: git
+  url: {git_repo}
+  username: {gitea_user}
+  password: $TOKEN
+EOF
+----
+
+[source,text]
+----
+secret/policystack-repo created
+----
+
+The token lives only in this Secret, never in Git. On GitHub you would use a fine-grained personal access token with read-only Contents access instead.
+
+=== Run the install chart
+
+[IMPORTANT]
+====
+`hubName` names this hub in PolicyStack: the hub reads `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml`, and its Applications end in `-{hub}`. Choose it once. Changing it later deletes and recreates every hub Application and Policy.
+====
+
+[source,bash,subs="attributes+"]
+----
+helm install policystack ./install -n openshift-gitops \
+  --set hubName={hub} --set gitRepo={git_repo}
+----
+
+[source,text]
+----
+NAME: policystack
+...
+NAMESPACE: openshift-gitops
+STATUS: deployed
+REVISION: 1
+...
+----
+
+Both values are stored in the release, and later upgrades reuse them. If the install fails part way, see xref:troubleshooting.adoc[Troubleshooting].
+
+=== Verify
+
+[source,bash,subs="attributes+"]
+----
+oc get applicationsets -n openshift-gitops
+oc get secrets -n openshift-gitops -l argocd.argoproj.io/secret-type=cluster
+oc get mch -n open-cluster-management
+oc get managedclusters
+----
+
+[source,text]
+----
+NAME                    AGE
+policystack             ...
+policystack-lifecycle   ...
+...
+NAME              STATUS    ...
+multiclusterhub   Running   ...
+NAME            HUB ACCEPTED   ...   AVAILABLE
+local-cluster   true           ...   True
+----
+
+* Two ApplicationSets. Neither has created anything yet: no fleet file exists. Module 4 adds the hub's.
+* One cluster Secret, for `local-cluster`. ACM creates it shortly after the install; if the command returns nothing, wait a minute and run it again. The ApplicationSets read these Secrets as their list of clusters.
+* The hub manages itself: `local-cluster` is accepted and available.
+
+=== What the release created
+
+[source,bash,subs="attributes+"]
+----
+helm get manifest policystack -n openshift-gitops | grep -c '^kind:'
+----
+
+[source,text]
+----
+9
+----
+
+[cols="2,3",options="header"]
+|===
+| Object | Why
+| ApplicationSet `policystack` | One Application per element per cluster, named `<element>-<cluster>`. Each renders the element's Policies into `pstack`.
+| ApplicationSet `policystack-lifecycle` | One Application per cluster this hub builds. Creates nothing until a fleet file sets `hub: {hub}` (module 6).
+| Namespace `pstack` | Holds the Policies.
+| GitOpsCluster `argo-acm-importer-global`, Placement `global` | Create the Argo CD cluster Secret for every ManagedCluster.
+| ManagedClusterSetBinding `global` (two: `openshift-gitops` and `pstack`) | ACM lets a Placement choose only from cluster sets bound into its namespace. `global` is ACM's built-in set of every ManagedCluster.
+| ClusterRole and ClusterRoleBinding `openshift-gitops-policy-admin` | Let Argo CD manage Policies, Placements and PlacementBindings.
+|===
+
+That is all of PolicyStack on the hub: nine Kubernetes objects. No Deployment, no controller, no webhook. The software that runs is ACM and OpenShift GitOps, both Red Hat products installed by their own operators. Everything PolicyStack does from here on arrives as a Git commit.
+
+.What you did
+****
+[cols="2,1,3",options="header"]
+|===
+| Change | Lines | Result
+| `values/acm/{hub}.yaml`, one PR | 10 | The operators chart matched RHDP's GitOps, and ACM runs with single replicas. Module 12 reuses the same file.
+| The operators chart loop | 1 command | ACM installed on channel `release-2.17`; the hub manages itself as `local-cluster`.
+| A read-only token and the `policystack-repo` Secret | 2 commands | Argo CD can read your private repository.
+| `helm install policystack` | 1 command | 9 objects, no new controller. PolicyStack now watches `fleet/` on `main`.
+|===
+****
+
+Next: xref:04-enroll.adoc[Enroll the hub].

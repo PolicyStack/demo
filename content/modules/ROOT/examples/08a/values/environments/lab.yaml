@@ -1,0 +1,10 @@
+# Every cluster in the lab reads this layer: the hub and the clusters it builds.
+stack:
+  pipelines:
+    enabled: true
+  compliance:
+    enabled: true
+    config:
+      binding: cis
+      profiles:
+        - ocp4-cis  # the platform scan only: one quick scan, no node scans

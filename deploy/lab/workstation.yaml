@@ -1,0 +1,120 @@
+# The learner's workstation: RHDP's Showroom terminal image (bash, git, oc, helm, ssh-keygen) on a
+# persistent home, so tools mise installs and the learner's clone survive a pod restart.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: home
+  namespace: workstation
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tmux
+  namespace: workstation
+data:
+  # Reloading the page or switching tabs re-attaches the same session, so running commands survive.
+  # default-command runs a non-login shell, so ~/.bashrc (mise activate, ~/.local/bin) applies.
+  tmux.conf: |
+    set -g default-command bash
+    set -g mouse on
+    set -g history-limit 50000
+    set -g status off
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: workstation
+  namespace: workstation
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: workstation
+  template:
+    metadata:
+      labels:
+        app: workstation
+    spec:
+      # Nothing here is privileged until the learner runs oc login.
+      automountServiceAccountToken: false
+      initContainers:
+        # The terminal image has no make, which mise run validate needs. make links only libc.
+        - name: make
+          image: registry.access.redhat.com/ubi10/s2i-base@sha256:9435fe9f8c70ad93ee1bc59dde5fa04348c805c95f2aa1b0308720cf5cfca263
+          command: [cp, /usr/bin/make, /opt/tools/make]
+          volumeMounts:
+            - name: tools
+              mountPath: /opt/tools
+      containers:
+        - name: terminal
+          image: quay.io/rhpds/openshift-showroom-terminal-ocp:4.20@sha256:606317dc396db33b879c1d3807844990cd37bb0c787b0b525edbeb70283b5350
+          env:
+            - name: PATH
+              value: /opt/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+            - name: RUNCOMMAND
+              value: tmux -f /opt/lab/tmux.conf new-session -A -s lab
+            # The validator build peaks near 1.2 GB with two parallel jobs.
+            - name: GOFLAGS
+              value: -p=2
+          ports:
+            - containerPort: 7681
+          readinessProbe:
+            tcpSocket:
+              port: 7681
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          volumeMounts:
+            - name: home
+              mountPath: /home/lab-user
+            - name: tools
+              mountPath: /opt/tools
+            - name: tmux
+              mountPath: /opt/lab
+      volumes:
+        - name: home
+          persistentVolumeClaim:
+            claimName: home
+        - name: tools
+          emptyDir: {}
+        - name: tmux
+          configMap:
+            name: tmux
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: workstation
+  namespace: workstation
+spec:
+  selector:
+    app: workstation
+  ports:
+    - port: 7681
+      targetPort: 7681
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: workstation
+  namespace: workstation
+spec:
+  to:
+    kind: Service
+    name: workstation
+  port:
+    targetPort: 7681
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

@@ -1,0 +1,10 @@
+# Settings for the hub's own ACM and GitOps operators.
+stack:
+  acm:
+    config:
+      availabilityConfig: Basic  # single replicas: a lab hub
+  gitops:
+    operatorPolicies:
+      gitops:
+        operatorGroup:
+          name: openshift-gitops-operator-og  # the OperatorGroup RHDP created

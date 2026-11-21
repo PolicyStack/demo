@@ -1,0 +1,5 @@
+  pipelines:
+    operatorPolicies:
+      openshift-pipelines:
+        versions:
+          - $CSV  # the CSV running now: oc get csv -n openshift-operators

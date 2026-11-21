@@ -1,0 +1,376 @@
+= Keep PolicyStack current
+
+Every file the launcher wrote in module 2 came from one upstream release, {ps_start_version}. PolicyStack ships new
+releases as tags on GitHub. Nothing pulls them into your repository on its own: no bot, no scheduled job, no hosted
+service. When you decide to update, one command prepares the update on a branch, and it reaches your clusters through
+the same PR and merge as every other change in this lab.
+
+== What your repository records
+
+The launcher wrote down which release each part of your repository came from. Look at it:
+
+[source,bash,subs="attributes+"]
+----
+cd ~/fleet
+git switch main && git pull
+grep _commit .copier-answers.yml stack/*/.copier-answers.yml
+----
+
+[source,text,subs="attributes+"]
+----
+.copier-answers.yml:_commit: {ps_start_version}
+stack/acm/.copier-answers.yml:_commit: {ps_start_version}
+stack/compliance/.copier-answers.yml:_commit: {ps_start_version}
+stack/gitops/.copier-answers.yml:_commit: {ps_start_version}
+stack/pipelines/.copier-answers.yml:_commit: {ps_start_version}
+stack/upgrade/.copier-answers.yml:_commit: {ps_start_version}
+stack/user-monitoring/.copier-answers.yml:_commit: {ps_start_version}
+----
+
+These are copier's answers files. There is one for the framework and one per element:
+
+[cols="1,2,3",options="header"]
+|===
+| Part | Recorded in | Covers
+
+| Framework
+| `.copier-answers.yml`
+| `install/`, `lifecycle/`, the policy library in `lib/`, `tools/`, the CI workflows and hooks
+
+| Element
+| `stack/<element>/.copier-answers.yml`
+| That element only
+|===
+
+Because each part has its own record, each part updates on its own schedule: the framework this week, `pipelines`
+next month, `acm` not at all. One rule orders them: an element is never on a newer release than the framework, so the
+framework always goes first.
+
+Your `values/` and `fleet/` files have no answers file. They are yours, and an update never merges upstream changes
+into them. Everything you wrote in this lab lives there, which is why an update here has nothing of yours to conflict
+with.
+
+IMPORTANT: Never edit an answers file by hand. `_commit` is the base the next update merges against. A wrong value
+makes your own changes show up as conflicts, or silently skips upstream changes.
+
+== What an update does
+
+`mise run update` runs the launcher's `update` and then `mise run validate` on the result. `mise run ps -- update` runs
+the launcher alone. The launcher:
+
+. Fetches upstream's release tags and lists the ones you can move to. Some cannot be picked: a *required stop* (for
+example the last release of a major, so majors go one at a time) and a *blocked* release (one upstream found broken
+after it shipped).
+. Lists the elements upstream changed since your release, all ticked. Untick one to leave it where it is.
+. Prints a plan of everything it will do and asks `Proceed?`. Ctrl-C or `N` leaves your repository untouched.
+. Creates the branch `policystack/update-<release>` and makes one commit per part: the framework first, then each
+element. It never pushes.
+
+You then review the commits and open a PR. Each part reaches the clusters on its own path:
+
+[cols="2,2,3",options="header"]
+|===
+| Part | Delivered by | Reaches clusters
+
+| Elements, `lifecycle/`, `lib/`
+| Argo CD, from your repository at each fleet file's `revision`
+| Clusters on `revision: main` (both of yours since module 11): within minutes of the merge. Clusters pinned to a tag:
+when you move the pin.
+
+| ACM and GitOps operators
+| The `acm` and `gitops` elements, since the handover in module 12
+| Like any element
+
+| Install chart (`install/`)
+| `helm upgrade`, run by you on each hub
+| When you run it. No Argo CD Application reads `install/`.
+|===
+
+ifeval::["{ps_start_version}" == "{ps_version}"]
+== Check for a newer release
+
+This lab installed {ps_start_version}, the newest release when the lab was published. Check whether anything newer
+exists:
+
+[source,bash,subs="attributes+"]
+----
+mise run ps -- update
+----
+
+The output ends with:
+
+[source,text,subs="attributes+"]
+----
+current: {ps_start_version}
+up to date: nothing changed upstream for the installed elements
+----
+
+The launcher fetched upstream's tags from GitHub into a cache under `~/.cache/policystack/`, compared them with the
+`_commit` values you printed above, and found no newer release and no element behind the framework. It created no
+branch and changed no file.
+
+NOTE: The launcher refuses to start while the repository has any uncommitted change or untracked file, anywhere. If it
+prints `working tree not clean; commit or stash your changes first`, run `git status`, commit or remove what it lists,
+and run it again.
+
+When a newer release ships, the routine is the one below. Read the release notes on
+link:https://github.com/PolicyStack/PolicyStack/releases[GitHub,window=_blank] first.
+
+[source,bash,subs="attributes+"]
+----
+git switch main && git pull
+mise run update
+# pick the release and the elements, read the plan, answer y
+git log --format=%s main..
+ship "chore(policystack): update to <release>"
+----
+
+If the plan prints `hub chart changed`, run the `helm upgrade` it prints on the hub before you ship (see the next
+section).
+
+.What a real update looks like
+[%collapsible]
+====
+These samples come from upgrading.md, run against a test upstream with releases `v1.0.0` to `v2.0.0`. They are not
+from your repository.
+
+The plan, printed before anything is written:
+
+[source,text]
+----
+PolicyStack v1.0.0 -> v1.1.0
+  framework: 2 files changed, BREAKING
+  upgrade step 2026-11-10-user-monitoring-retention.yaml: user-monitoring config.prometheus.retention becomes config.prometheus.retentionTime
+  upgrade step 2026-11-11-hub-annotation.yaml: lifecycle hub objects carry lifecycle.policystk.io/hub
+    before the next release: Move every fleet file with hub: to this release and wait for lifecycle-<cluster> to be
+      Compliant before taking a newer release.
+  upgrade steps rewrite: values/clusters/prod-east-1.yaml
+  [x] odf                  1 file changed
+  [x] storage-nodes        1 file changed
+  [x] user-monitoring      2 files changed, BREAKING
+  unchanged: acm, gitops, infra-nodes, machine-health, upgrade
+  new upstream (mise run ps -- add): newel
+? Proceed? (y/N)
+----
+
+[cols="2,3",options="header"]
+|===
+| Line | What to do
+
+| `upgrade step <file>: ...`
+| The release renamed a values key. The launcher rewrites the key in your `values/` and `fleet/` files, in its own
+commit, without touching comments or the rest of the file. Do any `by hand:` or `before the next release:`
+instruction it prints.
+
+| `BREAKING`
+| A commit to that part is marked breaking. Read its release notes.
+
+| `new upstream`
+| Elements this release adds. `mise run ps -- add <element>` after the merge, if you want one.
+
+| `hub chart changed: ...`
+| `install/` changed. Run the printed `helm upgrade` on every hub from the update branch before merging.
+|===
+
+After `y`, the branch holds one commit per part:
+
+[source,bash]
+----
+git log --format=%s main..
+# chore(policystack): update user-monitoring to v1.1.0
+# chore(policystack): update storage-nodes to v1.1.0
+# chore(policystack): update odf to v1.1.0
+# chore(policystack): update framework to v1.1.0
+# chore(policystack): upgrade steps for v1.1.0
+----
+
+A framework update takes about 15 seconds, an element a few. If you had edited a file in `stack/` that upstream also
+changed, the update pauses on a conflict and prints the three commands that finish it.
+====
+
+== Upgrading the install chart
+
+The install chart is the one part that Argo CD does not deliver. You installed it in module 3 with `helm install`, and
+a merge to `main` never changes it. When a framework update changes `install/`, the plan says so:
+
+[source,text]
+----
+hub chart changed: before merging, run on every hub from this branch:
+  helm upgrade policystack ./install -n openshift-gitops --reset-then-reuse-values
+----
+
+Run that line from the update branch, logged in to the hub, before you ship. `--reset-then-reuse-values` takes the new
+chart's defaults and keeps the `hubName` and `gitRepo` you set at install. The order matters: clusters on `main` take
+the new framework the moment you merge, and the hub's ApplicationSets must already be able to render it. Today there
+is nothing to upgrade; compare the release the hub runs with your repository's:
+
+[source,bash,subs="attributes+"]
+----
+helm list -n openshift-gitops
+grep '^version' install/Chart.yaml
+----
+
+The `CHART` column shows `policystack-` followed by the release without its `v`, and `Chart.yaml` shows the same
+version, followed by an `# x-release-please-version` comment.
+endif::[]
+
+ifeval::["{ps_start_version}" != "{ps_version}"]
+== Update to {ps_version}
+
+This lab installed {ps_start_version}. Upstream has since released {ps_version}. Read its release notes on
+link:https://github.com/PolicyStack/PolicyStack/releases[GitHub,window=_blank], then take it.
+
+. Start from an up-to-date `main` with nothing uncommitted. The launcher refuses any uncommitted change or untracked
+file.
++
+[source,bash,subs="attributes+"]
+----
+cd ~/fleet
+git switch main && git pull
+git status --short
+----
++
+`git status --short` prints nothing.
+
+. Run the update:
++
+[source,bash,subs="attributes+"]
+----
+mise run update --to {ps_version}
+----
++
+`--to` picks the release, so there is no release list. If upstream changed any of your elements, a list of them
+appears, all ticked: press Enter to keep them all. The plan follows:
++
+[source,text,subs="attributes+"]
+----
+current: {ps_start_version}
+PolicyStack {ps_start_version} -> {ps_version}
+  framework: ... files changed
+  ...
+? Proceed? (y/N)
+----
++
+Read every line before you answer:
++
+[cols="2,3",options="header"]
+|===
+| Line | What to do
+
+| `upgrade step <file>: ...`
+| The release renamed a values key. The launcher rewrites it in your `values/` and `fleet/` files, in its own commit.
+Do any `by hand:` or `before the next release:` instruction it prints.
+
+| `[x] <element> ...`
+| That element moves to {ps_version}. `BREAKING` means: read its entry in the release notes.
+
+| `unchanged: ...`
+| Elements upstream did not touch. Nothing to do.
+
+| `new upstream (mise run ps -- add): ...`
+| Elements this release adds. Not part of this update.
+
+| `hub chart changed: ...`
+| `install/` changed. Step 4 applies.
+|===
++
+Answer `y`. The output ends with:
++
+[source,text,subs="attributes+"]
+----
+updating framework (1/...)
+...
+done on branch policystack/update-{ps_version}, nothing pushed
+----
++
+Then `mise run validate` runs on the branch. It ends with `ok: no findings`, or with what the new release's validator
+reports against your files: fix that on this branch before you ship.
++
+WARNING: If the launcher refuses with `required stop`, a release between {ps_start_version} and {ps_version} must be
+taken first. Run `mise run update`, pick the release it offers, ship it, then run this step again.
+
+. Review what changed. One commit per part:
++
+[source,bash,subs="attributes+"]
+----
+git log --format=%s main..
+git diff --stat main..
+grep _commit .copier-answers.yml stack/*/.copier-answers.yml
+----
++
+The commit subjects read `chore(policystack): update framework to {ps_version}` and
+`chore(policystack): update <element> to {ps_version}`, plus `chore(policystack): upgrade steps for {ps_version}` if
+the plan listed any. Every `_commit` you updated now reads {ps_version}. None of your `values/` or `fleet/` files
+changed unless an upgrade step rewrote one.
+
+. If the plan printed `hub chart changed`, upgrade the install chart now, from this branch, before you ship:
++
+[source,bash,subs="attributes+"]
+----
+helm upgrade policystack ./install -n openshift-gitops --reset-then-reuse-values
+helm list -n openshift-gitops
+----
++
+`--reset-then-reuse-values` takes the new chart's defaults and keeps the `hubName` and `gitRepo` you set in module 3.
+The `CHART` column now shows `policystack-` followed by {ps_version} without its `v`.
++
+The order matters. No Argo CD Application reads `install/`, so the merge never upgrades the chart. Both of your clusters
+follow `main` and take the new framework the moment you merge, and the hub's ApplicationSets must already be able to
+render it. If the plan did not print `hub chart changed`, skip this step.
+
+. Ship it. `ship` works on the update branch like on any other: it runs the validator again, pushes, opens the PR and
+merges it.
++
+[source,bash,subs="attributes+"]
+----
+ship "chore(policystack): update to {ps_version}"
+----
++
+[source,text,subs="attributes+"]
+----
+...
+merged PR #...: chore(policystack): update to {ps_version} (...)
+----
+
+. Watch it arrive. Within a few minutes Argo CD renders every Application from the new `main`:
++
+[source,bash,subs="attributes+"]
+----
+oc get applications.argoproj.io -n openshift-gitops
+oc get policies.policy.open-cluster-management.io -n pstack
+----
++
+The Applications return to `Synced` and `Healthy`, and the Policies keep their names and their compliance. If the
+release notes say an element renamed a Policy, the old one is removed and the new one starts with no history.
+
+NOTE: Since module 12, the `acm` and `gitops` elements own the hub's operators. If the `acm` or `gitops` update changes
+an operator channel, the hub's Subscription moves to it once the merge reaches the hub, like any other element change.
+
+TIP: In a real repository, give the framework its own PR: untick every element, merge the framework, then run
+`mise run update` again and pick your current release (`current: elements behind it only`) for the elements. One PR
+per element keeps each Render Diff to that element.
+endif::[]
+
+== When you are on GitHub
+
+The update commands are the same. In place of `ship`, you push the branch with
+`git push -u origin policystack/update-<release>` and open the PR yourself; the `ci` check runs the validator, Render
+Diff shows what the update changes for every cluster on `main`, and `pr-title` checks the Conventional Commit title.
+To undo an update after the merge, `git revert` its merge commit: the answers files revert with it, and the next update
+offers the release again. The full guide, including conflicts and majors, is
+link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/upgrading.md[Upgrading PolicyStack,window=_blank].
+
+.What you did
+****
+ifeval::["{ps_start_version}" == "{ps_version}"]
+* Files changed: none. One command checked upstream and confirmed you are on the newest release.
+* You saw where the release of each part is recorded (7 answers files) and what an update would do: a branch, one
+commit per part, validate, then your normal PR.
+endif::[]
+ifeval::["{ps_start_version}" != "{ps_version}"]
+* Files you typed: none. `mise run update` wrote the commits; `ship` merged them.
+* The framework and every changed element moved from {ps_start_version} to {ps_version}, reviewed commit by commit,
+validated, and delivered to both clusters through one PR.
+endif::[]
+* Nothing reads upstream on its own. Your repository changes only when you run the update and merge it.
+****

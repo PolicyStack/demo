@@ -1,0 +1,93 @@
+= Welcome
+
+PolicyStack is a GitOps framework for OpenShift fleets. A Git repository holds the configuration of every cluster: one fleet file per cluster, plus values files that turn configuration on and set its options. OpenShift GitOps (Argo CD) on the hub renders that configuration into Red Hat Advanced Cluster Management (ACM) Policies, and ACM applies them to each cluster and reports whether the cluster complies. PolicyStack runs no controller of its own: a Helm chart points the hub's Argo CD at your repository, and ACM does the rest.
+
+In this lab you install it on one OpenShift cluster, the hub `{hub}`, configure that hub from Git, then build a second cluster on AWS from one file, configure both from one shared file, and destroy the new cluster again.
+
+Keep count as you go. The PolicyStack chart adds 9 objects to the hub and runs no controller. Enrolling the hub takes a 3-line file and turning on monitoring a 9-line file. Building a cluster takes a 10-line fleet file plus a 27-line platform layer, and destroying it one more line. Module 17 adds up everything you typed.
+
+[#order-aws]
+== Start here: order an AWS account
+
+You need an AWS account in module 06, when the hub builds a cluster. Order it now so it is ready by then. It takes a few minutes.
+
+. Open the link:https://catalog.demo.redhat.com/catalog?search=aws+blank&item=babylon-catalog-prod%2Fsandboxes-gpte.sandbox-open.prod[AWS Blank Open Environment,window=_blank] catalog item in the Red Hat Demo Platform and order it. If the form offers a region, choose `us-east-2`: the lab builds the cluster there.
+. Carry on with this page and module 01 while it provisions.
+. When it is ready, its details page shows the three values module 06 asks for: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and the Route 53 domain, `sandboxNNNN.opentlc.com`. The domain may be shown with a leading dot; you will type it without the dot.
+
+IMPORTANT: The hub and the AWS account are two separate orders that each retire on their own schedule. Destroy the AWS cluster in xref:15-destroy.adoc[Destroy the cluster] before either one retires: Hive needs the hub and the AWS keys to delete what it built. Usage of the AWS account is charged back to your cost center until then.
+
+WARNING: Never commit the AWS keys to Git. Module 06 puts them in a Secret on the hub with `oc`, and the repository only names that Secret.
+
+== How it fits together
+
+[mermaid]
+....
+flowchart LR
+  subgraph git["Your repository in Gitea"]
+    fleet["fleet/<br>one file per cluster"]
+    values["values/<br>layers of settings"]
+    stack["stack/<br>elements"]
+  end
+  subgraph hub["Hub cluster demo-hub"]
+    argo["Argo CD<br>OpenShift GitOps"]
+    pol["ACM Policies<br>namespace pstack"]
+    acm["ACM<br>governance and Hive"]
+  end
+  git --> argo
+  argo -->|"helm template per element, per cluster"| pol
+  pol --> acm
+  acm -->|"enforce and report"| self["demo-hub itself"]
+  acm -->|"build from fleet/aws-sno-1.yaml, then enforce and report"| aws["aws-sno-1<br>new cluster on AWS"]
+....
+
+Three things in the repository drive everything:
+
+* An *element* is a Helm chart under `stack/` that configures one product, such as OpenShift Pipelines or the Compliance Operator. Every element ships turned off, except `upgrade`, which acts only when a fleet file sets `version` or `channel`.
+* A *values layer* is a YAML file under `values/` that turns elements on and sets their options. Every cluster that reads the layer gets the change.
+* A *fleet file* under `fleet/` describes one cluster: the Git revision it renders from and the layers it reads. A fleet file that also names a hub, an OpenShift version and install settings makes that hub build the cluster. Adding `state: absent` to that file makes the hub destroy the cluster.
+
+Everything PolicyStack creates lives on the hub. Only ACM changes clusters, through the Policies. Cluster builds use Hive, which ships with ACM's multicluster engine.
+
+== What you will do
+
+[cols="1,4,1",options="header"]
+|===
+| Module | What happens | Minutes
+
+| xref:01-workstation.adoc[01 Your workstation] | Install the tools and log in to the hub | 10
+| xref:02-repository.adoc[02 Create your repository] | Create your fleet repository from a PolicyStack release and push it to Gitea | 15
+| xref:03-install.adoc[03 Install ACM and PolicyStack] | Install ACM and the PolicyStack chart on the hub | 30
+| xref:04-enroll.adoc[04 Enroll the hub] | One 3-line fleet file gives the hub one Argo CD Application per element | 15
+| xref:05-first-config.adoc[05 Your first configuration] | Turn on user workload monitoring with one 9-line file, then watch ACM undo a manual change | 20
+| xref:06-build-a-cluster.adoc[06 Build a cluster] | A 10-line fleet file starts a single-node cluster build on AWS | 15, then ~60 in the background
+| xref:07-operators.adoc[07 Add operators] | Two lines add OpenShift Pipelines to every lab cluster; five more pin its version on the hub | 25
+| xref:08-compliance.adoc[08 Compliance as code] | Run a CIS scan and waive one rule: 8 lines in one file | 25
+| xref:09-guardrails.adoc[09 Mistakes stop at the PR] | Make four common mistakes and watch the validator refuse each one | 15
+| xref:10-new-cluster.adoc[10 Meet your new cluster] | Log in to the new cluster, already configured from the shared layer | 15
+| xref:11-change-control.adoc[11 Roll out a change safely] | Pin a cluster to a tag, roll a change out one cluster at a time, roll it back | 25
+| xref:12-handover.adoc[12 Hand ACM and GitOps to PolicyStack] | Seven lines let PolicyStack manage the hub's own operators, without reinstalling them | 15
+| xref:13-update.adoc[13 Keep PolicyStack current] | Check for a PolicyStack release and see how an update arrives as a pull request | 10
+| xref:14-removal.adoc[14 Remove configuration safely] | One changed line turns an element off; see what is removed and what stays | 15
+| xref:15-destroy.adoc[15 Destroy the cluster] | One line in the fleet file deletes the AWS cluster | 20
+| xref:16-teardown.adoc[16 Uninstall PolicyStack (optional)] | Remove PolicyStack from the hub | 10
+| xref:17-wrap-up.adoc[17 What you did] | Count what you typed against what it did | 5
+|===
+
+The lab takes about 5 hours. The AWS build runs in the background from module 06 to module 10, so you keep working while it installs. Every Git change after module 02 follows the same rhythm: a branch, an edit and a commit, then one command that validates the change, opens a pull request and merges it.
+
+== How the screen works
+
+* *Left:* this guide. Copy each command from it into the terminal.
+* *Right:* the *Workstation* tab, a bash terminal as `lab-user`, running in a pod on the hub. Your home directory is kept if the terminal restarts, and reloading the page reconnects to the same session, so running commands keep running. Scroll with the mouse wheel. If you want more room, open it in its own browser tab: link:{workstation_url}[Workstation,window=_blank].
+* *Consoles:* the OpenShift console, Gitea and Argo CD refuse to load inside this page. The guide links to them, and each link opens a new browser tab:
+** link:{openshift_console_url}[OpenShift console,window=_blank]: the URL, user name and password are also on your lab order's details page in the Red Hat Demo Platform.
+** link:{gitea_url}[Gitea,window=_blank]: your Git server. You read your password and create the repository in module 02.
+** link:{argocd_url}[Argo CD,window=_blank]: log in with your OpenShift account.
+
+NOTE: The hub already runs OpenShift GitOps, installed by the lab. It has no ACM yet: you install it in module 03.
+
+.What you did
+****
+No files yet. You ordered the AWS account that module 06 builds a cluster in. Continue with xref:01-workstation.adoc[Your workstation].
+****

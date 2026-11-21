@@ -1,0 +1,104 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ps_version:
+        description: PolicyStack release to run the lab path against (default ps_start_version in content/antora.yml)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  charts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with:
+          mise_toml: |
+            [tools]
+            helm = "3.18.4"
+            kubeconform = "0.8.0"
+
+      - name: Lint, render and check the bootstrap chart and deploy/lab
+        run: |
+          set -euo pipefail
+          helm lint deploy/bootstrap
+          helm template deploy/bootstrap \
+            --set gitops.repoURL=https://github.com/PolicyStack/demo.git \
+            --set gitops.revision=main --set gitops.path=deploy/bootstrap \
+            --set deployer.domain=apps.example.com > "$RUNNER_TEMP/bootstrap.yaml"
+          kubeconform -strict -ignore-missing-schemas -summary "$RUNNER_TEMP/bootstrap.yaml" deploy/lab
+
+  guide:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the guide with Showroom's Antora image
+        run: >-
+          docker run --rm -v "$PWD:/antora" -w /antora --entrypoint antora
+          quay.io/rhpds/antora:v1.3.0@sha256:1d929d0fd5c7d35108d24c4ec744c2abdd60ce74d9438e003c861f6015f16f6f
+          --log-failure-level=warn site.yml
+
+  # Replays the learner's path: the install.md workstation steps, then every example file in module
+  # order, with `mise run validate` after each module, as `ship` runs it in the lab.
+  lab-path:
+    runs-on: ubuntu-latest
+    env:
+      PS_VERSION: ${{ inputs.ps_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with:
+          install: false # the PolicyStack release's mise.toml pins the tools
+          cache: false
+
+      - name: Install PolicyStack and validate every module
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          V=${PS_VERSION:-$(yq '.asciidoc.attributes.ps_start_version' content/antora.yml)}
+          ex=$PWD/content/modules/ROOT/examples
+          git config --global user.name "PolicyStack CI"
+          git config --global user.email ci@example.com
+
+          git clone --depth 1 --filter=blob:none --sparse --branch "$V" \
+            https://github.com/PolicyStack/PolicyStack.git "$RUNNER_TEMP/policystack"
+          git -C "$RUNNER_TEMP/policystack" sparse-checkout set tools/policystack
+          cd "$RUNNER_TEMP/policystack" && mise trust && mise install
+          mise run ps -- install --to "$V" --elements user-monitoring "$RUNNER_TEMP/fleet"
+          cd "$RUNNER_TEMP/fleet" && mise trust && mise install
+          mise x -- shellcheck --shell=bash "$ex/02/ship.bash"
+
+          # The values the learner's unquoted heredocs expand ($VERSION, ${VERSION%.*}, $CSV).
+          export VERSION=4.20.8 BASE_DOMAIN=sandbox1234.opentlc.com CSV=openshift-pipelines-operator-rh.v1.21.0
+          render() { if grep -q '\$' "$1"; then eval "cat <<EOF"$'\n'"$(<"$1")"$'\n'EOF; else cat "$1"; fi; }
+          for d in "$ex"/*/; do
+            n=$(basename "$d")
+            echo "::group::examples/$n"
+            [ "$n" != 07 ] || mise run ps -- add pipelines compliance
+            for src in "$d"**/*.yaml; do
+              f=${src#"$d"}
+              mkdir -p "$(dirname "$f")"
+              # An indented first line marks a fragment the guide appends with `cat >>`.
+              if [ "$(head -c1 "$src")" = " " ]; then render "$src" >> "$f"; else render "$src" > "$f"; fi
+            done
+            git add -A
+            git diff --cached --quiet || git commit -qm "lab: examples/$n"
+            mise run validate
+            echo "::endgroup::"
+          done

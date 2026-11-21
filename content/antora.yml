@@ -1,0 +1,29 @@
+name: modules
+title: PolicyStack Lab
+version: ~
+nav:
+  - modules/ROOT/nav.adoc
+
+# Showroom overrides openshift_* and guid with the order's values. Everything else is set here, and
+# an attribute that uses another must come after it.
+asciidoc:
+  attributes:
+    experimental: true
+    page-pagination: true
+    guid: abc123
+    openshift_cluster_ingress_domain: apps.cluster-abc123.example.com
+    openshift_console_url: https://console-openshift-console.apps.cluster-abc123.example.com
+    # The release the learner installs, and the release the update module moves to. Keep both on
+    # the newest release; when a newer one ships, raise only ps_version.
+    ps_start_version: v1.0.0
+    ps_version: v1.0.0
+    ps_repo: https://github.com/PolicyStack/PolicyStack.git
+    ps_docs: https://policystk.io/
+    hub: demo-hub
+    gitea_user: lab-user
+    gitea_url: 'https://gitea-gitea.{openshift_cluster_ingress_domain}'
+    # The workstation and Argo CD both run in the cluster, so Git uses Gitea's Service: no
+    # certificate to trust, and one URL serves the learner's clone and Argo CD.
+    git_repo: http://gitea.gitea.svc:3000/lab-user/fleet.git
+    argocd_url: 'https://openshift-gitops-server-openshift-gitops.{openshift_cluster_ingress_domain}'
+    workstation_url: 'https://workstation-workstation.{openshift_cluster_ingress_domain}'
