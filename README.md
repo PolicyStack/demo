@@ -13,6 +13,8 @@ Each learner needs two RHDP orders:
 | **Field Content CI** | Repository `https://github.com/PolicyStack/demo.git`, revision: a lab release tag (`lab-X.Y.Z`), path `deploy/bootstrap`, **Deploy Showroom** ticked |
 | **AWS Blank Open Environment** | Defaults. The learner pastes its keys and Route 53 domain into the lab in module 6 |
 
+The path is required. Left blank, the order renders `field-content` with an empty `path`, and Argo CD rejects it with `spec.source.repoURL and either spec.source.path or spec.source.chart are required`. To fix an order without reordering: `oc patch application field-content -n openshift-gitops --type merge -p '{"spec":{"source":{"path":"deploy/bootstrap"}}}'`.
+
 Order from a tag, never `main`: Argo CD keeps each lab in sync with the revision it was ordered at, so a change to `deploy/` on `main` would reach every running lab and can restart the learner's workstation.
 
 One learner per cluster. A cluster runs one MultiClusterHub, and the install chart's objects have fixed names.

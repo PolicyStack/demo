@@ -18,7 +18,7 @@ asciidoc:
     ps_start_version: v1.0.0
     ps_version: v1.0.0
     ps_repo: https://github.com/PolicyStack/PolicyStack.git
-    ps_docs: https://policystk.io/
+    ps_docs: https://policystk.io
     hub: demo-hub
     gitea_user: lab-user
     gitea_url: 'https://gitea-gitea.{openshift_cluster_ingress_domain}'
