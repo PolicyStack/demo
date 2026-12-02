@@ -155,6 +155,8 @@ oc get policies.policy.open-cluster-management.io pstack.findings-compliance-dem
 
 Each severity template's message is the count, then the result names, in the form `3 findings: ocp4-cis-..., ocp4-cis-..., ocp4-cis-...`. A template with nothing to report says `No findings`. Your counts depend on the cluster.
 
+NOTE: `findings-scan-state` may show `failed to resolve the template ... one or more API resources are not installed on the API server`. ACM checked it before the Compliance Operator had registered its resource types. Nothing is wrong and there is nothing to fix. The template checks again every 10 minutes while it is NonCompliant, and the message then clears on its own. Wait up to 10 minutes and run the command again.
+
 The same view is in the console: open link:{openshift_console_url}[the OpenShift console,window=_blank], go to Governance as in module 05, and open `findings-compliance-demo-hub`.
 
 NOTE: ACM caps a message at 4096 bytes and ends a longer one with `...[truncated]`. The count stays right. The raw results are always on the cluster.
