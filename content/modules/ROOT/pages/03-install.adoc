@@ -16,42 +16,57 @@ cd ~/fleet
 
 == Install the operators
 
-=== Check what RHDP installed
+=== Check the GitOps that RHDP installed
 
-Your repository carries a small chart, `install/operators`, that installs ACM and OpenShift GitOps with exactly the names and settings the `acm` and `gitops` elements expect. That matters later: in xref:12-handover.adoc[Hand ACM and GitOps to PolicyStack] the elements adopt these objects in place, and nothing is installed twice.
+The next steps install ACM with `install/operators`, a small chart in your repository. The chart installs OpenShift GitOps too, because a new hub needs both. Your cluster already runs GitOps: RHDP installed it to deploy this lab. So before you run the chart, check that it describes RHDP's GitOps the way RHDP installed it. If they match, the chart updates RHDP's GitOps in place. If they don't, the chart adds a second set of objects next to RHDP's, and the running GitOps operator breaks.
 
-The chart always renders both operators. On a cluster that already runs GitOps, it must match the GitOps you have. If it doesn't, it adds a second OperatorGroup next to RHDP's, and OLM marks the running GitOps operator `Failed` with `TooManyOperatorGroups` and stops upgrading it. So look first:
+An operator installed from OperatorHub is defined by three objects, which the Operator Lifecycle Manager (OLM) acts on:
+
+* A *Namespace* the operator runs in.
+* A *Subscription* in that namespace: which operator package, from which catalog, and which update channel to follow.
+* An *OperatorGroup* in that namespace, which tells OLM which namespaces the operator watches. A namespace may hold only one. With two, OLM marks the operator `Failed` with `TooManyOperatorGroups` and stops upgrading it.
+
+List the ACM and GitOps Subscriptions in the cluster, then the OperatorGroup in GitOps' namespace:
 
 [source,bash,subs="attributes+"]
 ----
 oc get subscriptions.operators.coreos.com -A \
-  -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,PACKAGE:.spec.name,CHANNEL:.spec.channel,SOURCE:.spec.source \
-  | grep -E 'advanced-cluster-management|openshift-gitops-operator'
+  -o custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name,PACKAGE:.spec.name,CHANNEL:.spec.channel,CATALOG:.spec.source \
+  | grep -E '^NAMESPACE|advanced-cluster-management|openshift-gitops-operator'
 oc get operatorgroups -n openshift-gitops-operator
 ----
 
 [source,text]
 ----
-openshift-gitops-operator   openshift-gitops-operator   openshift-gitops-operator   latest   redhat-operators
+NAMESPACE                   NAME                        PACKAGE                     CHANNEL   CATALOG
+openshift-gitops-operator   openshift-gitops-operator   openshift-gitops-operator   latest    redhat-operators
 NAME                           AGE
 openshift-gitops-operator-og   ...
 ----
 
-The first command is the guide's compatibility check with a `SOURCE` column added. It finds no ACM Subscription, as expected. Compare the GitOps line with what the `gitops` element expects:
+There is one Subscription, for GitOps. ACM has none: it isn't installed yet. RHDP named GitOps' OperatorGroup `openshift-gitops-operator-og`.
 
-[cols="2,3,3,3,1,2",options="header"]
+Compare what RHDP installed with what the chart renders:
+
+[cols="2,3,3",options="header"]
 |===
-| | Namespace | OperatorGroup | Subscription | Channel | Catalog
-| RHDP installed | `openshift-gitops-operator` | `openshift-gitops-operator-og` | `openshift-gitops-operator` | `latest` | `redhat-operators`
-| `gitops` element expects | `openshift-gitops-operator` | *`openshift-gitops-operator`* | `openshift-gitops-operator` | `latest` | `redhat-operators`
+| | RHDP installed | The chart renders
+| Namespace | `openshift-gitops-operator` | `openshift-gitops-operator`
+| Subscription name | `openshift-gitops-operator` | `openshift-gitops-operator`
+| Package | `openshift-gitops-operator` | `openshift-gitops-operator`
+| Channel | `latest` | `latest`
+| Catalog | `redhat-operators` | `redhat-operators`
+| OperatorGroup | `openshift-gitops-operator-og` | *`openshift-gitops-operator`*
 |===
 
-One difference: the OperatorGroup name. One values setting fixes it, and nothing on the cluster is renamed.
+Only the OperatorGroup name differs. In the next step you put RHDP's name in a settings file, so the chart reuses RHDP's OperatorGroup instead of adding a second one. Nothing on the cluster is renamed.
 
-.If your output differs from the table
+The chart's names are the ones the `acm` and `gitops` elements use. That matters in xref:12-handover.adoc[Hand ACM and GitOps to PolicyStack], where the elements take over these objects in place and nothing is installed twice.
+
+.If a row other than OperatorGroup differs
 [%collapsible]
 ====
-If the namespace, the Subscription name or the catalog (`SOURCE`) differs, leave RHDP's GitOps alone and render ACM only. Write the file in the next step anyway, then run this loop in place of the one under <<_run_the_operators_chart>>:
+If the namespace, the Subscription name, the package or the catalog differs, the chart can't take over RHDP's GitOps. Leave it alone and install ACM only. Write the settings file in the next step anyway, then run this loop in place of the one under <<_run_the_operators_chart>>. `stack.gitops.operatorPolicies.gitops=null` removes GitOps from what the chart renders:
 
 [source,bash,subs="attributes+"]
 ----
