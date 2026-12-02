@@ -11,13 +11,13 @@ own operators are managed the way the pipelines operator has been since xref:07-
 Time: about 15 minutes.
 
 This module follows
-https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md#hand-the-operators-to-policystack[Hand the operators to PolicyStack,window=_blank]
-in the installation guide.
+https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/operators.md#hand-the-operators-to-policystack[Hand the operators to PolicyStack,window=_blank]
+in the Operator versions guide.
 
 == What changes
 
 After handover the hub gets three new Policies, rendered by the two Applications that have shown Synced with nothing
-to sync since xref:04-enroll.adoc[Enroll the hub]:
+to sync since xref:04-enroll.adoc[The hub's fleet file]:
 
 [cols="2,1,3"]
 |===
@@ -41,10 +41,10 @@ OperatorGroup `openshift-gitops-operator-og`.
 The `gitops` element has two more Policies, `instance` and `link`. You turn both off. The section
 <<why-instance-link-off>> explains why.
 
-The installation guide asks you to wait with handover until the hub's other Applications have stayed Synced and Healthy through a
-few changes. PolicyStack is delivered by this ACM and this Argo CD, so a bad value in these two elements can break the
-path that would deliver the fix. Every module since xref:04-enroll.adoc[Enroll the hub] shipped through that path, so
-the condition is met.
+The Operator versions guide asks you to wait with handover until the hub's other Applications have stayed Synced and
+Healthy through a few changes. PolicyStack is delivered by this ACM and this Argo CD, so a bad value in these two
+elements can break the path that would deliver the fix. Every module since xref:04-enroll.adoc[The hub's fleet file]
+shipped through that path, so the condition is met.
 
 == Adoption needs matching names
 
@@ -167,10 +167,15 @@ instance runs the PolicyStack ApplicationSets, every Application you have watche
 `policystack-lab` Application. RHDP created it and configures it.
 
 If PolicyStack reconciled it, a bad value in Git could break Argo CD, and the fix would have to travel through the
-Argo CD it had broken. The installation guide's rule: never let PolicyStack reconcile the Argo CD that delivers
+Argo CD it had broken. The Operator versions guide's rule: never let PolicyStack reconcile the Argo CD that delivers
 it. `link` adds a console link to that instance and waits for `instance`. Left on, it would stay Pending forever.
 
 `install` stays on. It manages the GitOps operator's Subscription and OperatorGroup, not the Argo CD instance.
+
+NOTE: Upstream ships the same two settings as the example layer
+link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/values/topologies/hub.yaml[`values/topologies/hub.yaml`,window=_blank],
+which a hub can list last in its fleet file. Your repository does not have it: this lab keeps the settings in
+`values/acm/{hub}.yaml`, as the Operator versions guide's example does.
 
 == Watch the takeover
 

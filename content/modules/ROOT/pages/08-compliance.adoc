@@ -284,7 +284,7 @@ The PR in link:{gitea_url}/lab-user/fleet/pulls?state=closed[Gitea,window=_blank
 A few limits, so nothing surprises you later:
 
 * Governance does not show the reason. It stays in Git.
-* Waivers do not expire. If a waived rule passes and later fails again, nothing new is raised; only its entry in the `findings-waived` message changes.
+* Waivers do not expire. If a waived rule passes and later fails again, nothing new is raised; only its entry in the `findings-waived` message changes. For MANUAL results, which the operator cannot check, the element has expiring reviews instead (`config.reviews`, reported by the `findings-manual` template, off by default); a review never clears a FAIL. See link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/elements/compliance.md#manual-checks[Manual checks,window=_blank].
 * To waive on some clusters only, put the waiver in their own layer, for example `values/clusters/<cluster>.yaml`.
 
 == The new cluster gets all of it

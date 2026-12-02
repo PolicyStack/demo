@@ -271,13 +271,13 @@ Turning an element off is the most common removal. The same rule, Policies go an
 | Only that part is removed. The rest of the element keeps running.
 
 | An entry removed from a `config` map, so a template stops emitting an object
-| The Policy is updated. The object stays on the cluster, no longer managed.
+| The Policy is updated. The object stays on the cluster, no longer managed. Some elements (logging, metallb, api-hardening, team-gitops) delete the object if you first set `enabled: false` on the entry, wait until the Policy is Compliant, then remove the entry: link:{ps_docs}/concepts/removal/#deleting-one-entry[Deleting one entry,window=_blank].
 
 | `stack/<element>` deleted from the repository, with every `stack.<elementKey>` block in `values/` (the element name in camelCase)
 | The ApplicationSet deletes that element's Application on every cluster whose revision no longer has it, and the Application takes its Policies with it.
 
 | `fleet/<cluster>.yaml` deleted
-| The cluster's Applications and Policies are deleted. For a cluster the hub built, this abandons it: the cluster keeps running. To destroy it, set `state: absent` first, which is the next module.
+| The cluster's Applications and Policies are deleted. For a cluster the hub built, this abandons it: the cluster keeps running. To destroy it, set `state: absent` first, which is the next module. The validator warns on a PR that deletes such a file (POLICY055).
 |===
 
 [NOTE]

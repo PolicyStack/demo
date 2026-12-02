@@ -55,7 +55,7 @@ makes your own changes show up as conflicts, or silently skips upstream changes.
 
 == What an update does
 
-`mise run update` runs the launcher's `update` and then `mise run validate` on the result. `mise run ps -- update` runs
+`mise run update` runs the launcher's `update` and then `mise run validate` on the result. `mise run ps \-- update` runs
 the launcher alone. The launcher:
 
 . Fetches upstream's release tags and lists the ones you can move to. Some cannot be picked: a *required stop* (for
@@ -82,8 +82,9 @@ when you move the pin.
 | Like any element
 
 | Install chart (`install/`)
-| `helm upgrade`, run by you on each hub
-| When you run it. No Argo CD Application reads `install/`.
+| Application `policystack` on the hub, from your repository at the hub file's `installRevision`, or at `main` without
+one
+| `fleet/hubs/{hub}.yaml` has no `installRevision`: within minutes of the merge, together with both clusters.
 |===
 
 ifeval::["{ps_start_version}" == "{ps_version}"]
@@ -125,7 +126,7 @@ git log --format=%s main..
 ship "chore(policystack): update to <release>"
 ----
 
-If the plan prints `hub chart changed`, run the `helm upgrade` it prints on the hub before you ship (see the next
+If the update changes `install/`, there is nothing extra to run: the hub applies it at the merge (see the next
 section).
 
 .What a real update looks like
@@ -166,10 +167,7 @@ instruction it prints.
 | A commit to that part is marked breaking. Read its release notes.
 
 | `new upstream`
-| Elements this release adds. `mise run ps -- add <element>` after the merge, if you want one.
-
-| `hub chart changed: ...`
-| `install/` changed. Run the printed `helm upgrade` on every hub from the update branch before merging.
+| Elements this release adds. `mise run ps \-- add <element>` after the merge, if you want one.
 |===
 
 After `y`, the branch holds one commit per part:
@@ -188,30 +186,42 @@ A framework update takes about 15 seconds, an element a few. If you had edited a
 changed, the update pauses on a conflict and prints the three commands that finish it.
 ====
 
-== Upgrading the install chart
+== How install/ reaches the hub
 
-The install chart is the one part that Argo CD does not deliver. You installed it in module 3 with `helm install`, and
-a merge to `main` never changes it. When a framework update changes `install/`, the plan says so:
+No Helm release is involved. The bootstrap command in module 3 applied one object, the ApplicationSet
+`policystack-install`. It reads `fleet/hubs/{hub}.yaml` and generates the Application `policystack`, which syncs
+`install/` from your repository at the hub file's `installRevision`, or at `main` without one. Your hub file has no
+`installRevision`, so a framework update that changes `install/` reaches the hub within minutes of the merge, at the
+same time as both clusters. Nothing is run by hand.
+
+Check the Application and the commit it synced:
+
+[source,bash]
+----
+oc get applications.argoproj.io policystack -n openshift-gitops
+oc get applications.argoproj.io policystack -n openshift-gitops \
+  -o jsonpath='{.spec.source.targetRevision} {.status.sync.revision}{"\n"}'
+git rev-parse origin/main
+----
 
 [source,text]
 ----
-hub chart changed: before merging, run on every hub from this branch:
-  helm upgrade policystack ./install -n openshift-gitops --reset-then-reuse-values
+NAME          SYNC STATUS   HEALTH STATUS
+policystack   Synced        Healthy
+HEAD <sha>
+<sha>
 ----
 
-Run that line from the update branch, logged in to the hub, before you ship. `--reset-then-reuse-values` takes the new
-chart's defaults and keeps the `hubName` and `gitRepo` you set at install. The order matters: clusters on `main` take
-the new framework the moment you merge, and the hub's ApplicationSets must already be able to render it. Today there
-is nothing to upgrade; compare the release the hub runs with your repository's:
+`HEAD` is Argo CD's name for the repository's default branch, `main`. The synced commit is the one `main` points at.
 
-[source,bash,subs="attributes+"]
-----
-helm list -n openshift-gitops
-grep '^version' install/Chart.yaml
-----
+Application `policystack` never prunes. An object that a release drops from `install/` stays on the hub and shows
+OutOfSync (requires pruning) until you delete it.
 
-The `CHART` column shows `policystack-` followed by the release without its `v`, and `Chart.yaml` shows the same
-version, followed by an `# x-release-please-version` comment.
+NOTE: To roll `install/` out hub by hub, a hub file can pin `installRevision` to a tag of your repository. A pinned hub
+must also pin every cluster it renders, its own `revision` included, or POLICY052 fails every framework update PR. This
+lab has one hub and both clusters on `main`, so it leaves `installRevision` out. See
+link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/upgrading.md#install-chart[Install chart,window=_blank]
+in the upgrading guide.
 endif::[]
 
 ifeval::["{ps_start_version}" != "{ps_version}"]
@@ -267,11 +277,8 @@ Do any `by hand:` or `before the next release:` instruction it prints.
 | `unchanged: ...`
 | Elements upstream did not touch. Nothing to do.
 
-| `new upstream (mise run ps -- add): ...`
+| `new upstream (mise run ps \-- add): ...`
 | Elements this release adds. Not part of this update.
-
-| `hub chart changed: ...`
-| `install/` changed. Step 4 applies.
 |===
 +
 Answer `y`. The output ends with:
@@ -303,20 +310,16 @@ The commit subjects read `chore(policystack): update framework to {ps_version}` 
 the plan listed any. Every `_commit` you updated now reads {ps_version}. None of your `values/` or `fleet/` files
 changed unless an upgrade step rewrote one.
 
-. If the plan printed `hub chart changed`, upgrade the install chart now, from this branch, before you ship:
+. See whether the update changes `install/`:
 +
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
-helm upgrade policystack ./install -n openshift-gitops --reset-then-reuse-values
-helm list -n openshift-gitops
+git diff --stat main.. -- install/
 ----
 +
-`--reset-then-reuse-values` takes the new chart's defaults and keeps the `hubName` and `gitRepo` you set in module 3.
-The `CHART` column now shows `policystack-` followed by {ps_version} without its `v`.
-+
-The order matters. No Argo CD Application reads `install/`, so the merge never upgrades the chart. Both of your clusters
-follow `main` and take the new framework the moment you merge, and the hub's ApplicationSets must already be able to
-render it. If the plan did not print `hub chart changed`, skip this step.
+If it lists files, Application `policystack` applies them on the hub at the merge, together with the new framework for
+both clusters. There is nothing to run before you ship: your hub file has no `installRevision`, so the hub and both
+clusters move together.
 
 . Ship it. `ship` works on the update branch like on any other: it runs the validator again, pushes, opens the PR and
 merges it.
@@ -340,8 +343,10 @@ oc get applications.argoproj.io -n openshift-gitops
 oc get policies.policy.open-cluster-management.io -n pstack
 ----
 +
-The Applications return to `Synced` and `Healthy`, and the Policies keep their names and their compliance. If the
-release notes say an element renamed a Policy, the old one is removed and the new one starts with no history.
+The Applications return to `Synced` and `Healthy`, `policystack` included, and the Policies keep their names and their
+compliance. If the release notes say an element renamed a Policy, the old one is removed and the new one starts with
+no history. Application `policystack` never prunes: if the release dropped an object from `install/`, `policystack`
+shows OutOfSync (requires pruning). Delete that object by hand once the release notes say nothing uses it.
 
 NOTE: Since module 12, the `acm` and `gitops` elements own the hub's operators. If the `acm` or `gitops` update changes
 an operator channel, the hub's Subscription moves to it once the merge reaches the hub, like any other element change.
@@ -355,7 +360,8 @@ endif::[]
 
 The update commands are the same. In place of `ship`, you push the branch with
 `git push -u origin policystack/update-<release>` and open the PR yourself; the `ci` check runs the validator, Render
-Diff shows what the update changes for every cluster on `main`, and `pr-title` checks the Conventional Commit title.
+Diff shows what the update changes for every cluster on `main` and, on the hub's row, the `install/` objects that
+change, and `pr-title` checks the Conventional Commit title.
 To undo an update after the merge, `git revert` its merge commit: the answers files revert with it, and the next update
 offers the release again. The full guide, including conflicts and majors, is
 link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/upgrading.md[Upgrading PolicyStack,window=_blank].

@@ -51,8 +51,10 @@ jobs:
           quay.io/rhpds/antora:v1.3.0@sha256:1d929d0fd5c7d35108d24c4ec744c2abdd60ce74d9438e003c861f6015f16f6f
           --log-failure-level=warn site.yml
 
-  # Replays the learner's path: the install.md workstation steps, then every example file in module
-  # order, with `mise run validate` after each module, as `ship` runs it in the lab.
+  # Replays the learner's path: the install.md workstation steps, the bootstrap render, then every
+  # example file in module order. Each module is committed on a branch lab-<n>, validated with
+  # `mise run validate` against main and then fast-forwarded into main, as `ship` does in the lab, so
+  # the rules that compare a PR with its base (POLICY053, POLICY055) see each module's change.
   lab-path:
     runs-on: ubuntu-latest
     env:
@@ -71,7 +73,10 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s globstar nullglob
-          V=${PS_VERSION:-$(yq '.asciidoc.attributes.ps_start_version' content/antora.yml)}
+          attr() { yq ".asciidoc.attributes.$1" content/antora.yml; }
+          V=${PS_VERSION:-$(attr ps_start_version)}
+          HUB=$(attr hub)
+          GIT_REPO=$(attr git_repo)
           ex=$PWD/content/modules/ROOT/examples
           git config --global user.name "PolicyStack CI"
           git config --global user.email ci@example.com
@@ -80,9 +85,27 @@ jobs:
             https://github.com/PolicyStack/PolicyStack.git "$RUNNER_TEMP/policystack"
           git -C "$RUNNER_TEMP/policystack" sparse-checkout set tools/policystack
           cd "$RUNNER_TEMP/policystack" && mise trust && mise install
-          mise run ps -- install --to "$V" --elements user-monitoring "$RUNNER_TEMP/fleet"
+          # Module 02: the learner answers the hub prompt with {hub}.
+          mise run ps -- install --to "$V" --elements user-monitoring --hub "$HUB" "$RUNNER_TEMP/fleet"
           cd "$RUNNER_TEMP/fleet" && mise trust && mise install
           mise x -- shellcheck --shell=bash "$ex/02/ship.bash"
+
+          # Module 03's bootstrap: the pointer must read the hub file the first commit put on main, and
+          # install/ must render the 10 objects the guide counts.
+          git cat-file -e "main:fleet/hubs/$HUB.yaml"
+          chart() {
+            mise x -- helm template policystack ./install \
+              --set-string hubName="$HUB" --set-string gitRepo="$GIT_REPO" "$@"
+          }
+          [ "$(chart --show-only templates/install.yaml \
+            | yq '[.metadata.name, .spec.generators[0].git.repoURL, .spec.generators[0].git.files[0].path] | join(" ")')" \
+            = "policystack-install $GIT_REPO fleet/hubs/$HUB.yaml" ]
+          diff <(printf '%s\n' Namespace/pstack ClusterRole/openshift-gitops-policy-admin \
+              ClusterRoleBinding/openshift-gitops-policy-admin ApplicationSet/policystack \
+              ApplicationSet/policystack-install ApplicationSet/policystack-lifecycle \
+              GitOpsCluster/argo-acm-importer-global ManagedClusterSetBinding/global \
+              ManagedClusterSetBinding/global Placement/global | sort) \
+            <(chart | yq -N '.kind + "/" + .metadata.name' | sort)
 
           # The values the learner's unquoted heredocs expand ($VERSION, ${VERSION%.*}, $CSV).
           export VERSION=4.20.8 BASE_DOMAIN=sandbox1234.opentlc.com CSV=openshift-pipelines-operator-rh.v1.21.0
@@ -90,6 +113,7 @@ jobs:
           for d in "$ex"/*/; do
             n=$(basename "$d")
             echo "::group::examples/$n"
+            git switch -q -c "lab-$n"
             [ "$n" != 07 ] || mise run ps -- add pipelines compliance
             for src in "$d"**/*.yaml; do
               f=${src#"$d"}
@@ -100,5 +124,6 @@ jobs:
             git add -A
             git diff --cached --quiet || git commit -qm "lab: examples/$n"
             mise run validate
+            git switch -q main && git merge -q --ff-only "lab-$n"
             echo "::endgroup::"
           done

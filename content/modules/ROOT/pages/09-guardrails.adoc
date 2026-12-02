@@ -25,7 +25,7 @@ ok: no findings
 ...
 ----
 
-The validator is already built from earlier modules, so each run takes a few seconds. After every mistake you will put the file back with `git checkout -- .`, which discards uncommitted edits to tracked files.
+The validator is already built from earlier modules, so each run takes a few seconds. After every mistake you will put the file back with `git checkout \-- .`, which discards uncommitted edits to tracked files.
 
 == Mistake 1: a typo in a shared layer
 
@@ -101,12 +101,14 @@ mise run validate
 ...
 error POLICY050 invalid fleet file: hub "demo-hb" has no hubs/demo-hb.yaml
     at fleet/aws-sno-1.yaml:2
+warning POLICY055 [lifecycle/aws-sno-1] changing hub from demo-hub to demo-hb abandons cluster aws-sno-1 on demo-hub, which keeps running it, and demo-hb builds a second cluster named aws-sno-1 unless the root object was restored or migrated there with its lifecycle.policystk.io/hub annotation. Destroy it on demo-hub first
+    at fleet/aws-sno-1.yaml:2
 
-1 error(s), 0 warning(s)
+1 error(s), 1 warning(s)
 ...
 ----
 
-`hub` names the hub that builds the cluster, by its `hubName`. On `{hub}`, the `policystack-lifecycle` ApplicationSet reads only fleet files whose `hub` is `{hub}`. With `demo-hb`, it would delete `lifecycle-aws-sno-1` and the Policy `present-lifecycle-aws-sno-1`. Deleting a lifecycle Policy removes nothing from the hub, so Hive would carry on, but no hub would be in charge of the cluster any more: a later `state: absent` in this file would destroy nothing, and the AWS resources would keep running. POLICY050 checks that every `hub` has a `fleet/hubs/<hub>.yaml`.
+`hub` names the hub that builds the cluster, by its `hubName`. On `{hub}`, the `policystack-lifecycle` ApplicationSet reads only fleet files whose `hub` is `{hub}`. With `demo-hb`, it would delete `lifecycle-aws-sno-1` and the Policy `present-lifecycle-aws-sno-1`. Deleting a lifecycle Policy removes nothing from the hub, so Hive would carry on, but no hub would be in charge of the cluster any more: a later `state: absent` in this file would destroy nothing, and the AWS resources would keep running. POLICY050 checks that every `hub` has a `fleet/hubs/<hub>.yaml`. POLICY055 compares your branch with `main`, which is what Argo CD reads, and warns on any fleet edit that abandons, duplicates or destroys a cluster a hub built. It stays a warning even when the new hub exists, because moving a cluster to another hub is sometimes what you mean.
 
 [source,bash,subs="attributes+"]
 ----
@@ -239,7 +241,7 @@ NOTE: On GitHub, the same validator runs in the `validate` job of the CI workflo
 
 |`fleet/aws-sno-1.yaml`
 |1, twice, reverted
-|POLICY050 caught a hub that does not exist; POLICY050 and POLICY052 caught a values file that does not exist.
+|POLICY050 caught a hub that does not exist, and POLICY055 warned that the edit would abandon `aws-sno-1`; POLICY050 and POLICY052 caught a values file that does not exist.
 |===
 
 Four one-line mistakes, stopped in seconds on your workstation, each with the file to fix. Without the check, two would have changed clusters with no error, one would have left `aws-sno-1` with no hub in charge, and one would have stuck the lifecycle Application in `ComparisonError`. Nothing reached Gitea.

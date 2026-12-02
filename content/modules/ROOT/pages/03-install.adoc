@@ -3,11 +3,9 @@
 Your hub needs two things before PolicyStack can manage anything:
 
 . *Red Hat Advanced Cluster Management (ACM)*. ACM applies Policies to clusters and reports whether each cluster complies. Your lab cluster has OpenShift GitOps (Argo CD) already, installed by RHDP, but no ACM.
-. *PolicyStack's install chart*. One `helm install` that points the hub's Argo CD at your repository.
+. *PolicyStack's install pointer*. One command applies an ApplicationSet that points the hub's Argo CD at your repository, and Argo CD installs the rest of PolicyStack from Git.
 
-Both follow the "Install the operators" and "Install PolicyStack" steps of the link:{ps_docs}/start/install/#install-the-operators[installation guide,window=_blank], taking the *Hub that already runs GitOps* path because RHDP installed GitOps for you. Allow about 30 minutes, most of it waiting for ACM to start.
-
-NOTE: The *Hub that already runs GitOps* tab is newer than some copies of the guide. If yours shows only *New hub* and *Hub that already runs ACM and GitOps*, follow this page. That older text installs ACM from OperatorHub instead of running the operators chart, and module 12 relies on the names the chart creates.
+Both follow the "Install the operators" and "Install PolicyStack" steps of the link:{ps_docs}/start/install/#install-the-operators[installation guide,window=_blank], taking the *Hub that already runs GitOps* path because RHDP installed GitOps for you. The guide's "Add the hub's fleet file" step between them is already done: the launcher wrote the file in module 2 and you pushed it. Allow about 30 minutes, most of it waiting for ACM to start.
 
 Run everything from your repository:
 
@@ -95,11 +93,13 @@ include::example$03/values/acm/demo-hub.yaml[]
 [validate] $ make -C tools/validator validate BASE_BRANCH="${BASE_BRANCH:-main}"
 ...
 go build -trimpath -o bin/policystack-validator ./cmd/policystack-validator
+time=... level=INFO msg="POLICY080 schema check" validated=0
+ok: no findings
 ...
 merged PR #1: feat: add operator settings for demo-hub (...)
 ----
 
-The first `mise run validate` builds the validator from source, so it takes 2 to 3 minutes. Later runs take seconds. You won't see an `ok: no findings` line yet: the validator checks clusters, and no fleet file names one. xref:04-enroll.adoc[Module 4] adds the first.
+The first `mise run validate` builds the validator from source, so it takes 2 to 3 minutes. Later runs take seconds. The validator renders every element for `{hub}`, whose fleet file the launcher wrote, and checks the result. `validated=0` means the render produced no Policies to check: every element is still off.
 
 TIP: If the build fails with `stream error ... INTERNAL_ERROR`, the Go module proxy dropped a download. Run the same `ship` line again; you are still on the branch.
 
@@ -171,7 +171,7 @@ PolicyStack has three kinds of files, all in your repository:
 | Fleet file | `fleet/<cluster>.yaml`, or `fleet/hubs/<hub>.yaml` for the hub | Enrolls one cluster: which Git revision it reads and which layers, in order.
 |===
 
-The install chart you run next creates an Argo CD ApplicationSet. For every cluster with a fleet file, it creates one Argo CD Application per element, named `<element>-<cluster>`. Each Application renders its element's Policies into the namespace `pstack` on the hub. ACM then copies each Policy into the namespace named after the cluster, where the cluster's ACM agent picks it up, applies it and reports compliance.
+The bootstrap command you run next makes Argo CD create an ApplicationSet, `policystack`. For every cluster with a fleet file, it creates one Argo CD Application per element, named `<element>-<cluster>`. Each Application renders its element's Policies into the namespace `pstack` on the hub. ACM then copies each Policy into the namespace named after the cluster, where the cluster's ACM agent picks it up, applies it and reports compliance.
 
 For the hub, once module 5 turns user workload monitoring on, that looks like this:
 
@@ -208,9 +208,9 @@ echo "${#TOKEN}"
 40
 ----
 
-IMPORTANT: If it prints `0`, Gitea created no token. The usual cause is a rerun: Gitea refuses a second token with the same name. Change `argocd` to another name and run the block again before you create the Secret. A Secret with an empty password shows up only in module 4, when the ApplicationSet cannot read your repository.
+IMPORTANT: If it prints `0`, Gitea created no token. The usual cause is a rerun: Gitea refuses a second token with the same name. Change `argocd` to another name and run the block again before you create the Secret. A Secret with an empty password shows up only after the bootstrap command: ApplicationSet `policystack-install` reports that authentication is required, and Application `policystack` never appears.
 
-Store it in an Argo CD repository Secret. The label tells Argo CD what the Secret is, and `url` must equal the repository URL you pass to the install chart:
+Store it in an Argo CD repository Secret. The label tells Argo CD what the Secret is, and `url` must equal the `gitRepo` you pass to the bootstrap command, exactly:
 
 [source,bash,subs="attributes+"]
 ----
@@ -237,35 +237,53 @@ secret/policystack-repo created
 
 The token lives only in this Secret, never in Git. On GitHub you would use a fine-grained personal access token with read-only Contents access instead.
 
-=== Run the install chart
+=== Run the bootstrap command
 
-[IMPORTANT]
-====
-`hubName` names this hub in PolicyStack: the hub reads `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml`, and its Applications end in `-{hub}`. Choose it once. Changing it later deletes and recreates every hub Application and Policy.
-====
+`fleet/hubs/{hub}.yaml` has been on `main` since module 2, and the bootstrap command reads it from there. The command also creates an Application named `policystack`, so none may exist yet. The lab's own Application is `policystack-lab`, a different name:
 
 [source,bash,subs="attributes+"]
 ----
-helm install policystack ./install -n openshift-gitops \
-  --set hubName={hub} --set gitRepo={git_repo}
+oc get applications.argoproj.io policystack -n openshift-gitops
 ----
 
 [source,text]
 ----
-NAME: policystack
-...
-NAMESPACE: openshift-gitops
-STATUS: deployed
-REVISION: 1
-...
+Error from server (NotFound): applications.argoproj.io "policystack" not found
 ----
 
-Both values are stored in the release, and later upgrades reuse them. If the install fails part way, see xref:troubleshooting.adoc[Troubleshooting].
+Now run the bootstrap command, two lines. `hubName` is the name you gave the launcher in module 2:
+
+[source,bash,subs="attributes+"]
+----
+oc delete applicationset policystack-install -n openshift-gitops --cascade=foreground --ignore-not-found
+helm template policystack ./install --show-only templates/install.yaml \
+  --set-string hubName={hub} --set-string gitRepo={git_repo} | oc apply -f -
+----
+
+[source,text]
+----
+applicationset.argoproj.io/policystack-install created
+----
+
+What each line does:
+
+* The first deletes the pointer an earlier run left behind, and waits until Argo CD has removed Application `policystack` with it. On a new hub there is nothing to delete, so it prints nothing.
+* The second renders one file, `install/templates/install.yaml`, and applies it. `helm` is only the template engine here: no Helm release is installed. That file is the *pointer*, ApplicationSet `policystack-install`. It stores both values, reads `fleet/hubs/{hub}.yaml` at the latest commit of `main`, and generates one Application, `policystack`, which syncs the rest of `install/` from your repository.
+
+From then on, changes to `install/` reach the hub from Git, not from your workstation. To read the two values back:
+
+[source,bash,subs="attributes+"]
+----
+oc get applications.argoproj.io policystack -n openshift-gitops -o jsonpath='{.spec.source.helm.valuesObject}{"\n"}'
+----
+
+If Application `policystack` does not appear, see xref:troubleshooting.adoc[Troubleshooting].
 
 === Verify
 
 [source,bash,subs="attributes+"]
 ----
+oc get applications.argoproj.io policystack -n openshift-gitops
 oc get applicationsets -n openshift-gitops
 oc get secrets -n openshift-gitops -l argocd.argoproj.io/secret-type=cluster
 oc get mch -n open-cluster-management
@@ -274,8 +292,11 @@ oc get managedclusters
 
 [source,text]
 ----
+NAME          SYNC STATUS   HEALTH STATUS
+policystack   Synced        Healthy
 NAME                    AGE
 policystack             ...
+policystack-install     ...
 policystack-lifecycle   ...
 ...
 NAME              STATUS    ...
@@ -284,34 +305,41 @@ NAME            HUB ACCEPTED   ...   AVAILABLE
 local-cluster   true           ...   True
 ----
 
-* Two ApplicationSets. Neither has created anything yet: no fleet file exists. Module 4 adds the hub's.
-* One cluster Secret, for `local-cluster`. ACM creates it shortly after the install; if the command returns nothing, wait a minute and run it again. The ApplicationSets read these Secrets as their list of clusters.
+* Application `policystack` is Synced and Healthy. Its first sync can retry once or twice while the new ClusterRole takes effect; if it is not Synced yet, run the command again after a minute.
+* Three ApplicationSets: the pointer you applied, and the two that Application `policystack` created.
+* One cluster Secret, for `local-cluster`. ACM creates it shortly after Application `policystack` syncs; if the command returns nothing, wait a minute and run it again. The ApplicationSets read these Secrets as their list of clusters.
 * The hub manages itself: `local-cluster` is accepted and available.
 
-=== What the release created
+The `policystack` ApplicationSet already has a fleet file to read, the hub's. Within about 6 minutes of the bootstrap it creates `{hub}`'s Applications. xref:04-enroll.adoc[Module 4] looks at them.
+
+=== What Application `policystack` created
 
 [source,bash,subs="attributes+"]
 ----
-helm get manifest policystack -n openshift-gitops | grep -c '^kind:'
+oc get applications.argoproj.io policystack -n openshift-gitops \
+  -o jsonpath='{range .status.resources[*]}{.kind}{" "}{.name}{"\n"}\{end}' | wc -l
 ----
 
 [source,text]
 ----
-9
+10
 ----
+
+The Application manages 10 objects: the pointer, which it took over from your command, and the 9 objects in the rows below it.
 
 [cols="2,3",options="header"]
 |===
 | Object | Why
+| ApplicationSet `policystack-install`, Application `policystack` | The pointer, from the command above. The Application syncs `install/`, the pointer included, and never deletes what it created.
 | ApplicationSet `policystack` | One Application per element per cluster, named `<element>-<cluster>`. Each renders the element's Policies into `pstack`.
 | ApplicationSet `policystack-lifecycle` | One Application per cluster this hub builds. Creates nothing until a fleet file sets `hub: {hub}` (module 6).
 | Namespace `pstack` | Holds the Policies.
 | GitOpsCluster `argo-acm-importer-global`, Placement `global` | Create the Argo CD cluster Secret for every ManagedCluster.
 | ManagedClusterSetBinding `global` (two: `openshift-gitops` and `pstack`) | ACM lets a Placement choose only from cluster sets bound into its namespace. `global` is ACM's built-in set of every ManagedCluster.
-| ClusterRole and ClusterRoleBinding `openshift-gitops-policy-admin` | Let Argo CD manage Policies, Placements and PlacementBindings.
+| ClusterRole and ClusterRoleBinding `openshift-gitops-policy-admin` | Let Argo CD manage Policies, Placements, PlacementBindings and the two ManagedClusterSetBindings.
 |===
 
-That is all of PolicyStack on the hub: nine Kubernetes objects. No Deployment, no controller, no webhook. The software that runs is ACM and OpenShift GitOps, both Red Hat products installed by their own operators. Everything PolicyStack does from here on arrives as a Git commit.
+That is all of PolicyStack on the hub: 11 Kubernetes objects. You applied one by hand, the pointer. It generated Application `policystack`, which synced the other 9 from `install/`. No Deployment, no controller, no webhook. The software that runs is ACM and OpenShift GitOps, both Red Hat products installed by their own operators. Everything PolicyStack does from here on arrives as a Git commit.
 
 .What you did
 ****
@@ -321,8 +349,8 @@ That is all of PolicyStack on the hub: nine Kubernetes objects. No Deployment, n
 | `values/acm/{hub}.yaml`, one PR | 10 | The operators chart matched RHDP's GitOps, and ACM runs with single replicas. Module 12 reuses the same file.
 | The operators chart loop | 1 command | ACM installed on channel `release-2.17`; the hub manages itself as `local-cluster`.
 | A read-only token and the `policystack-repo` Secret | 2 commands | Argo CD can read your private repository.
-| `helm install policystack` | 1 command | 9 objects, no new controller. PolicyStack now watches `fleet/` on `main`.
+| The bootstrap command | 2 lines | One ApplicationSet applied by hand; Argo CD installed the rest from Git. 11 objects, no new controller. PolicyStack now watches `fleet/` on `main`, and `install/` changes arrive through Git.
 |===
 ****
 
-Next: xref:04-enroll.adoc[Enroll the hub].
+Next: xref:04-enroll.adoc[The hub's fleet file].

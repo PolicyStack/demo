@@ -68,7 +68,7 @@ NOTE: A typo in a layer that many clusters read can print one `RENDER000` error 
 error: load elements: load .../stack/pipelines: read Chart.yaml: open .../stack/pipelines/Chart.yaml: no such file or directory
 ----
 
-`stack/pipelines` is a leftover. It happens after you switch away from a branch where `mise run ps -- add` copied an element that never reached `main`, or after you delete an element with `git rm`. Git removes the element's tracked files, but files that `validate` generated there and git ignores (`Chart.lock`, `charts/`) stay on disk, and the validator treats the directory as an element.
+`stack/pipelines` is a leftover. It happens after you switch away from a branch where `mise run ps \-- add` copied an element that never reached `main`, or after you delete an element with `git rm`. Git removes the element's tracked files, but files that `validate` generated there and git ignores (`Chart.lock`, `charts/`) stay on disk, and the validator treats the directory as an element.
 
 If git tracks nothing in that directory, delete it:
 
@@ -212,15 +212,17 @@ oc get applicationset policystack -n openshift-gitops \
 
 Use `policystack-lifecycle` in place of `policystack` for a missing `lifecycle-aws-sno-1`.
 
+Right after the bootstrap in module 3, read `policystack-install` first. Until the pointer can read your repository, Application `policystack` and the ApplicationSet `policystack` do not exist, and the command above answers `NotFound`. See <<no-policystack-app>>.
+
 [cols="2,3"]
 |===
 |What you see |What to do
 
 |No error, nothing happens
-|The fleet file is not on `main`, or its name does not match. The hub reads `fleet/hubs/{hub}.yaml`; a managed cluster reads `fleet/<cluster>.yaml`. For a built cluster, `hub:` must be exactly `{hub}`. Check with `git log --oneline -1 origin/main -- fleet/`.
+|The fleet file is not on `main`, or its name does not match. The hub reads `fleet/hubs/{hub}.yaml`; a managed cluster reads `fleet/<cluster>.yaml`. For a built cluster, `hub:` must be exactly `{hub}`. Check with `git log --oneline -1 origin/main \-- fleet/`.
 
 |Authentication failed, or repository not found
-|Argo CD cannot read the repository. Check that the Secret `policystack-repo` in `openshift-gitops` exists and that its `url` is exactly `{git_repo}`: `oc get secret policystack-repo -n openshift-gitops -o jsonpath='{.data.url}' \| base64 -d`. If the token is wrong, create a new one as in xref:03-install.adoc[Install ACM and PolicyStack] and recreate the Secret.
+|Argo CD cannot read the repository. Check that the Secret `policystack-repo` in `openshift-gitops` exists and that its `url` is exactly `{git_repo}`: `oc get secret policystack-repo -n openshift-gitops -o jsonpath='{.data.url}' \| base64 -d`. If the token is wrong, create a new one with module 3's token block, changing the name `argocd` to one you have not used, such as `argocd-2`, then rerun the Secret block from xref:03-install.adoc[Install ACM and PolicyStack].
 
 |A YAML error, a missing `revision`, or a revision that does not exist
 |Fix the fleet file and ship. Until then no cluster on this hub gets Application changes. `ship` runs the validator, which rejects all three, so this only happens to a change that bypassed `ship`.
@@ -228,54 +230,67 @@ Use `policystack-lifecycle` in place of `policystack` for a missing `lifecycle-a
 
 == Installing PolicyStack
 
-Run these from `~/fleet`. Inside the repository, mise puts the Helm version your release pins on your `PATH`, and `./install` is the chart.
+Run these from `~/fleet`. Inside the repository, mise puts the Helm version your release pins on your `PATH`, and `./install` is the chart. Helm only renders the pointer here; no Helm release exists, so `helm list`, `helm upgrade` and `helm uninstall` have nothing to act on.
 
-=== `helm install` fails with `no matches for kind "GitOpsCluster"`
-
-ACM has not finished installing, so its resource types do not exist yet. Helm created nothing. Wait for the MultiClusterHub as in xref:03-install.adoc[Install ACM and PolicyStack], then run the same `helm install` again:
+Every fix below ends with the two bootstrap lines from xref:03-install.adoc[Install ACM and PolicyStack]. Rerunning them is safe: the first line deletes the old pointer and Application `policystack` and waits until both are gone, and Argo CD never deletes an `install/` object, so nothing else is removed. The second line applies the pointer again:
 
 [source,bash,subs="attributes+"]
 ----
-oc wait mch/multiclusterhub -n open-cluster-management --for=jsonpath='{.status.phase}'=Running --timeout=20m
-helm install policystack ./install -n openshift-gitops \
-  --set hubName={hub} --set gitRepo={git_repo}
+oc delete applicationset policystack-install -n openshift-gitops --cascade=foreground --ignore-not-found
+helm template policystack ./install --show-only templates/install.yaml \
+  --set-string hubName={hub} --set-string gitRepo={git_repo} | oc apply -f -
 ----
 
-=== `helm install` failed partway, and a rerun says `cannot re-use a name that is still in use`
+[[no-policystack-app]]
+=== No Application `policystack` after the bootstrap
 
-The failed attempt left a release record named `policystack`. Remove the record and install again:
+The pointer, ApplicationSet `policystack-install`, creates Application `policystack` once it has read `fleet/hubs/{hub}.yaml` from `main`. Read its error:
 
 [source,bash,subs="attributes+"]
 ----
-helm list -n openshift-gitops -a
-helm uninstall policystack -n openshift-gitops
-helm install policystack ./install -n openshift-gitops \
-  --set hubName={hub} --set gitRepo={git_repo}
+oc get applicationset policystack-install -n openshift-gitops \
+  -o jsonpath='{.status.conditions[?(@.type=="ErrorOccurred")].message}{"\n"}'
 ----
 
-This is safe. Every object the chart creates carries `helm.sh/resource-policy: keep`, so `helm uninstall` removes only the release record and deletes no object. The new install takes over the objects the first attempt created, because they carry the same release name.
+[cols="2,3"]
+|===
+|What you see |What to do
 
-=== `... exists and cannot be imported into the current release: invalid ownership metadata`
+|No error, nothing happens
+|The pointer found no hub file. Either `fleet/hubs/{hub}.yaml` is not on `main`, or the pointer holds a different `hubName`. Check both: `git log --oneline -1 origin/main \-- fleet/hubs/{hub}.yaml` must print a commit, and `oc get applicationset policystack-install -n openshift-gitops -o jsonpath='{.spec.template.spec.source.helm.valuesObject}{"\n"}'` must show `"hubName":"{hub}"`. Push the file, or see <<wrong-bootstrap-values>>.
 
-An object with one of the chart's names was already on the cluster, created by something other than this release. Rerun the install with `--take-ownership` to adopt it; the chart's spec then replaces the object's spec:
+|Authentication failed, or repository not found
+|Argo CD cannot read the repository. The Secret `policystack-repo` in `openshift-gitops` must exist, and its `url` must equal `{git_repo}` exactly: `oc get secret policystack-repo -n openshift-gitops -o jsonpath='{.data.url}' \| base64 -d`. If the token is wrong, create a new one with module 3's token block, changing the name `argocd` to one you have not used, such as `argocd-2`, then rerun the Secret block from xref:03-install.adoc[Install ACM and PolicyStack]. The pointer retries on its own.
+|===
+
+=== Application `policystack` does not sync
+
+The first sync can retry once or twice while the new ClusterRole takes effect. If `oc get applications.argoproj.io policystack -n openshift-gitops` still does not show `Synced` and `Healthy` after a few minutes, read its conditions and the last sync's message:
 
 [source,bash,subs="attributes+"]
 ----
-helm install policystack ./install -n openshift-gitops \
-  --set hubName={hub} --set gitRepo={git_repo} --take-ownership
+oc get applications.argoproj.io policystack -n openshift-gitops \
+  -o jsonpath='{range .status.conditions[*]}{.type}: {.message}{"\n"}\{end}{.status.operationState.message}{"\n"}'
 ----
 
-=== You installed with a wrong `hubName` or `gitRepo`
+[cols="2,3"]
+|===
+|What you see |What to do
 
-Both values are stored in the release. Correct one in place, without reinstalling:
+|It names `GitOpsCluster`, `Placement` or `ManagedClusterSetBinding`
+|ACM was not running yet, so its resource types did not exist. A failed sync retries five times, about 3 minutes in all, then waits for the next commit. Wait for the MultiClusterHub, then rerun both bootstrap lines:
+`oc wait mch/multiclusterhub -n open-cluster-management --for=jsonpath='{.status.phase}'=Running --timeout=20m`
 
-[source,bash,subs="attributes+"]
-----
-helm get values policystack -n openshift-gitops
-helm upgrade policystack ./install -n openshift-gitops --reset-then-reuse-values --set hubName={hub}
-----
+|`not permitted in project default`, or `forbidden`
+|The Argo CD instance is restricted. The lab's OpenShift GitOps is not, so this means its settings were changed. See the AppProject and Argo CD permission notes in the link:{ps_docs}/reference/install/#objects[install chart reference,window=_blank].
+|===
 
-Use `--set gitRepo={git_repo}` for the repository URL. A wrong `hubName` creates no Applications for the hub, because its fleet file is `fleet/hubs/{hub}.yaml`.
+[[wrong-bootstrap-values]]
+=== You bootstrapped with a wrong `hubName` or `gitRepo`
+
+The pointer stores both values. Rerun both bootstrap lines with the right ones; the first line removes the old pointer and Application `policystack` before the second applies the new pointer.
+
+A wrong `hubName` creates no Application `policystack` at all, because the pointer looks for `fleet/hubs/<hubName>.yaml` and finds no such file. A wrong `gitRepo` shows as an error on `policystack-install`, as in <<no-policystack-app>>.
 
 [[lab-app]]
 == Gitea is missing or has no password

@@ -13,7 +13,7 @@ You already know fleet files: `fleet/hubs/{hub}.yaml` tells PolicyStack which Gi
 |Key |What it does
 
 |`hub`
-|The name of the hub that builds and imports the cluster: `{hub}`, the `hubName` you passed to `helm install` in module 03.
+|The name of the hub that builds and imports the cluster: `{hub}`, the `hubName` you passed to the bootstrap command in module 03.
 
 |`version`, `channel`
 |The OpenShift release to install and its upgrade channel. Only a fleet file may set them; the validator rejects them in a values layer.
@@ -24,7 +24,7 @@ You already know fleet files: `fleet/hubs/{hub}.yaml` tells PolicyStack which Gi
 
 The file name is the cluster name, so `fleet/aws-sno-1.yaml` builds a cluster called `aws-sno-1`.
 
-Nothing new gets installed for this. When you installed PolicyStack, the release created a second ApplicationSet, `policystack-lifecycle`. It has been idle because no fleet file named `hub: {hub}`. Once one does, it creates one Argo CD Application, `lifecycle-aws-sno-1`, which renders one ACM Policy, `present-lifecycle-aws-sno-1`, placed on the hub itself. The Policy creates the objects that Hive needs on the hub, and Hive runs the OpenShift installer against AWS. Hive is part of ACM's multicluster engine, which has been on the hub since module 03.
+Nothing new gets installed for this. When you bootstrapped PolicyStack in module 03, Application `policystack` synced `install/` from your repository and created a second ApplicationSet, `policystack-lifecycle`. It has been idle because no fleet file named `hub: {hub}`. Once one does, it creates one Argo CD Application, `lifecycle-aws-sno-1`, which renders one ACM Policy, `present-lifecycle-aws-sno-1`, placed on the hub itself. The Policy creates the objects that Hive needs on the hub, and Hive runs the OpenShift installer against AWS. Hive is part of ACM's multicluster engine, which has been on the hub since module 03.
 
 [mermaid]
 ....

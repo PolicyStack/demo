@@ -14,11 +14,14 @@ asciidoc:
     openshift_cluster_ingress_domain: apps.cluster-abc123.example.com
     openshift_console_url: https://console-openshift-console.apps.cluster-abc123.example.com
     # The release the learner installs, and the release the update module moves to. Keep both on
-    # the newest release; when a newer one ships, raise only ps_version.
-    ps_start_version: v1.0.0
-    ps_version: v1.0.0
+    # the newest release. Within a major, raise only ps_version. Across a major, or onto or past a
+    # release with a `stop: true` upgrade step, raise both: module 13 does not take the learner
+    # through a required stop.
+    ps_start_version: v2.0.0
+    ps_version: v2.0.0
     ps_repo: https://github.com/PolicyStack/PolicyStack.git
-    ps_docs: https://policystk.io
+    # The docs site is versioned per minor; unversioned paths do not resolve.
+    ps_docs: https://policystk.io/2.0
     hub: demo-hub
     gitea_user: lab-user
     gitea_url: 'https://gitea-gitea.{openshift_cluster_ingress_domain}'

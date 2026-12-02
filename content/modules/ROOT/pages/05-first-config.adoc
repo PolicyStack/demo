@@ -8,7 +8,7 @@ Time: about 20 minutes, most of it waiting for pods.
 
 == How a change reaches a cluster
 
-Every element except `upgrade` ships with `enabled: false`, and `upgrade` acts only when a fleet file sets `version` or `channel`. That is why the four Applications from xref:04-enroll.adoc[Enroll the hub] are Synced and render nothing. A cluster gets an element only when a values file it reads sets `stack.<elementKey>.enabled: true`. The key is the element's directory name in camelCase: `stack/user-monitoring` reads `stack.userMonitoring`.
+Every element except `upgrade` ships with `enabled: false`, and `upgrade` acts only when a fleet file sets `version` or `channel`. That is why the four Applications from xref:04-enroll.adoc[The hub's fleet file] are Synced and render nothing. A cluster gets an element only when a values file it reads sets `stack.<elementKey>.enabled: true`. The key is the element's directory name in camelCase: `stack/user-monitoring` reads `stack.userMonitoring`.
 
 Each Application renders its element's Helm chart with a list of values files. Later files override earlier ones. For the hub's `user-monitoring-demo-hub` Application the list is:
 
@@ -44,7 +44,7 @@ oc get applications.argoproj.io user-monitoring-demo-hub -n openshift-gitops \
 
 The paths are relative to `stack/user-monitoring/`, the chart's directory.
 
-NOTE: ACM registers every hub as a ManagedCluster of itself named `local-cluster`. That name cannot tell two hubs apart, so for the hub PolicyStack uses the `hubName` you gave `helm install` in module 03. The file is `values/clusters/{hub}.yaml`, never `values/clusters/local-cluster.yaml`.
+NOTE: ACM registers every hub as a ManagedCluster of itself named `local-cluster`. That name cannot tell two hubs apart, so for the hub PolicyStack uses the `hubName` you gave the bootstrap command in module 03, the same name as `fleet/hubs/{hub}.yaml`. The file is `values/clusters/{hub}.yaml`, never `values/clusters/local-cluster.yaml`.
 
 == Look before you change anything
 

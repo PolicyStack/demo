@@ -97,7 +97,7 @@ git diff
  valueFiles:
 ----
 
-WARNING: Keep `install` and `valueFiles` exactly as they are. The absent Policy finds the cluster's objects through `install.engine` and the layers that complete it. Without them it would fall back to the `hypershift` engine, look for a HostedCluster that never existed, and report Compliant while the ClusterDeployment and its AWS resources keep running. In this lab `engine: hive` sits in the fleet file, so dropping only `valueFiles` fails validation with `install.hive: platform is required`. Dropping `install` and `valueFiles` together passes validation and leaves the cluster running.
+WARNING: Keep `install` and `valueFiles` exactly as they are. The absent Policy finds the cluster's objects through `install.engine` and the layers that complete it. Without them it would fall back to the `hypershift` engine, look for a HostedCluster that never existed, and report Compliant while the ClusterDeployment and its AWS resources keep running. In this lab `engine: hive` sits in the fleet file, so dropping only `valueFiles` fails validation with `install.hive: platform is required`. Dropping `install` and `valueFiles` together passes validation with two POLICY055 warnings, the `state: absent destroys` one below and `the absent Policy looks for HostedCluster clusters/aws-sno-1, but hub demo-hub built ClusterDeployment aws-sno-1/aws-sno-1: it detaches cluster aws-sno-1 and leaves it running`, and once merged it leaves the cluster running.
 
 Ship it:
 
@@ -110,10 +110,15 @@ ship "feat: destroy aws-sno-1"
 [source,text]
 ----
 ...
-ok: no findings
+warning POLICY055 [lifecycle/aws-sno-1] state: absent destroys cluster aws-sno-1: hub demo-hub deletes its ClusterDeployment aws-sno-1/aws-sno-1
+    at fleet/aws-sno-1.yaml:3
+
+0 error(s), 1 warning(s)
 ...
 merged PR #...: feat: destroy aws-sno-1 (...)
 ----
+
+POLICY055 warns on every PR that destroys, abandons or duplicates a cluster a hub built, so a reviewer sees what the merge does. Here it is what you mean. A warning does not fail `mise run validate`, so `ship` merges.
 
 == Watch the destroy
 

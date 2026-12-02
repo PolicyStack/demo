@@ -6,7 +6,7 @@ In this module you freeze `aws-sno-1` on a tag, ship a change that only the hub 
 
 == How a pin works
 
-Two facts from xref:04-enroll.adoc[Enroll the hub] decide everything here:
+Two facts from xref:04-enroll.adoc[The hub's fleet file] decide everything here:
 
 . Argo CD reads `fleet/<cluster>.yaml` only from `main`. Any edit to it, a pin move included, takes effect when it merges.
 . Everything else (`stack/`, `lifecycle/`, the policy library in `lib/`, `values/`, `values.yaml`) is read at the commit the file's `revision` names. Each cluster can run a different commit of the same repository.
@@ -307,7 +307,7 @@ diff --git a/values/environments/lab.yaml b/values/environments/lab.yaml
          api-server-encryption-provider-cipher: "Lab cluster: etcd encryption is out of scope. LAB-1"
 ----
 
-Those five paths are what a pinned cluster reads at its revision, so this diff is everything the promotion delivers. `fleet/` is left out on purpose: fleet files are read from `main`, never at a tag. On GitHub you would not run this by hand: the Render Diff check comments on the promotion PR with the Policies `aws-sno-1` gains, loses or changes.
+Those five paths are what a pinned cluster reads at its revision, so this diff is everything the promotion delivers. `fleet/` is left out on purpose: fleet files are read from `main`, never at a tag. On GitHub you would not run this by hand: the Render Diff check comments on the promotion PR with the Policies `aws-sno-1` gains, loses or changes. `ship` checks the promotion too: when a fleet file's `revision` moves to another commit, the validator's POLICY053 renders that commit with the new fleet file and blocks the merge if the render fails or a safety rule fails.
 
 Move the pin:
 

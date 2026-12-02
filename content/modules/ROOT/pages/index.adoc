@@ -1,10 +1,10 @@
 = Welcome
 
-PolicyStack is a GitOps framework for OpenShift fleets. A Git repository holds the configuration of every cluster: one fleet file per cluster, plus values files that turn configuration on and set its options. OpenShift GitOps (Argo CD) on the hub renders that configuration into Red Hat Advanced Cluster Management (ACM) Policies, and ACM applies them to each cluster and reports whether the cluster complies. PolicyStack runs no controller of its own: a Helm chart points the hub's Argo CD at your repository, and ACM does the rest.
+PolicyStack is a GitOps framework for OpenShift fleets. A Git repository holds the configuration of every cluster: one fleet file per cluster, plus values files that turn configuration on and set its options. OpenShift GitOps (Argo CD) on the hub renders that configuration into Red Hat Advanced Cluster Management (ACM) Policies, and ACM applies them to each cluster and reports whether the cluster complies. PolicyStack runs no controller of its own: one ApplicationSet you apply from its install chart points the hub's Argo CD at your repository, Argo CD installs the rest of PolicyStack from Git, and ACM applies what Argo CD renders.
 
 In this lab you install it on one OpenShift cluster, the hub `{hub}`, configure that hub from Git, then build a second cluster on AWS from one file, configure both from one shared file, and destroy the new cluster again.
 
-Keep count as you go. The PolicyStack chart adds 9 objects to the hub and runs no controller. Enrolling the hub takes a 3-line file and turning on monitoring a 9-line file. Building a cluster takes a 10-line fleet file plus a 27-line platform layer, and destroying it one more line. Module 17 adds up everything you typed.
+Keep count as you go. PolicyStack adds 11 objects to the hub, one of them applied by hand, and runs no controller. The hub's fleet file is 3 lines, one of them written by the launcher, and turning on monitoring takes a 9-line file. Building a cluster takes a 10-line fleet file plus a 27-line platform layer, and destroying it one more line. Module 17 adds up everything you typed.
 
 [#order-aws]
 == Start here: order an AWS account
@@ -57,8 +57,8 @@ Everything PolicyStack creates lives on the hub. Only ACM changes clusters, thro
 
 | xref:01-workstation.adoc[01 Your workstation] | Install the tools and log in to the hub | 10
 | xref:02-repository.adoc[02 Create your repository] | Create your fleet repository from a PolicyStack release and push it to Gitea | 15
-| xref:03-install.adoc[03 Install ACM and PolicyStack] | Install ACM and the PolicyStack chart on the hub | 30
-| xref:04-enroll.adoc[04 Enroll the hub] | One 3-line fleet file gives the hub one Argo CD Application per element | 15
+| xref:03-install.adoc[03 Install ACM and PolicyStack] | Install ACM, then one bootstrap command lets Argo CD install PolicyStack from your repository | 30
+| xref:04-enroll.adoc[04 The hub's fleet file] | The bootstrap gave the hub one Argo CD Application per element; two lines give them the hub's operator settings | 15
 | xref:05-first-config.adoc[05 Your first configuration] | Turn on user workload monitoring with one 9-line file, then watch ACM undo a manual change | 20
 | xref:06-build-a-cluster.adoc[06 Build a cluster] | A 10-line fleet file starts a single-node cluster build on AWS | 15, then ~60 in the background
 | xref:07-operators.adoc[07 Add operators] | Two lines add OpenShift Pipelines to every lab cluster; five more pin its version on the hub | 25

@@ -1,6 +1,6 @@
 # PolicyStack lab
 
-A self-paced lab for [PolicyStack](https://github.com/PolicyStack/PolicyStack) on the Red Hat Demo Platform (RHDP). The learner installs PolicyStack on a fresh OpenShift cluster exactly as the [installation guide](https://policystk.io/start/install/) describes, configures it from Git, builds a second cluster on AWS from one fleet file, and destroys it again. About five hours, most of it self-paced; the cluster build runs in the background.
+A self-paced lab for [PolicyStack](https://github.com/PolicyStack/PolicyStack) on the Red Hat Demo Platform (RHDP). The learner installs PolicyStack on a fresh OpenShift cluster exactly as the [installation guide](https://policystk.io/2.0/start/install/) describes, configures it from Git, builds a second cluster on AWS from one fleet file, and destroys it again. About five hours, most of it self-paced; the cluster build runs in the background.
 
 Nothing is preinstalled for the learner beyond what the guide needs: a Git server, a terminal and the guide itself. ACM and PolicyStack are installed by the learner.
 
@@ -47,15 +47,15 @@ The workstation's Route has no login of its own, the same as Showroom's built-in
 Build the guide locally:
 
 ```sh
-podman run --rm -v "$PWD:/antora:z" -w /antora --entrypoint antora quay.io/rhpds/antora:v1.3.0 site.yml
+podman run --rm -v "$PWD:/antora:z" -w /antora --entrypoint antora quay.io/rhpds/antora:v1.3.0 --log-failure-level=warn site.yml
 ```
 
 ## Keeping the lab current
 
 For each PolicyStack release, by hand:
 
-1. Open a PR that sets `ps_version` in `content/antora.yml` to the new release. Module 13 then runs a real update from `ps_start_version`.
-2. Read the release notes and diff what the guide follows: `git diff <old>..<new> -- docs/start/install.md docs/guides/lifecycle.md install/ lifecycle/ stack/{user-monitoring,pipelines,compliance}/`.
+1. Open a PR that sets `ps_version` in `content/antora.yml` to the new release. Module 13 then runs a real update from `ps_start_version`. Within a major that is enough. Across a major, or past a release that ships an `upgrades/` step with `stop: true`, the launcher refuses the update (`required stop`): raise `ps_start_version` to the new release as well, and update the pages to match.
+2. Read the release notes and diff what the guide follows: `git diff <old>..<new> -- docs/start/install.md docs/reference/install.md docs/guides/lifecycle.md docs/guides/operators.md docs/guides/upgrading.md tools/policystack/ install/ lifecycle/ stack/{acm,gitops,user-monitoring,pipelines,compliance}/`.
 3. CI must pass: the `lab-path` job installs `ps_start_version` and validates every file the guide shows.
 4. Run one order end to end, then tag `lab-X.Y.Z`.
 

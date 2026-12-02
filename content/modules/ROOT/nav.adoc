@@ -4,7 +4,7 @@
 * xref:01-workstation.adoc[1. Your workstation]
 * xref:02-repository.adoc[2. Create your repository]
 * xref:03-install.adoc[3. Install ACM and PolicyStack]
-* xref:04-enroll.adoc[4. Enroll the hub]
+* xref:04-enroll.adoc[4. The hub's fleet file]
 
 .Configure
 * xref:05-first-config.adoc[5. Your first configuration]
@@ -20,7 +20,7 @@
 * xref:13-update.adoc[13. Keep PolicyStack current]
 * xref:14-removal.adoc[14. Remove configuration safely]
 * xref:15-destroy.adoc[15. Destroy the cluster]
-* xref:16-teardown.adoc[16. Uninstall PolicyStack]
+* xref:16-teardown.adoc[16. Uninstall PolicyStack (optional)]
 * xref:17-wrap-up.adoc[17. What you did]
 
 .Help

@@ -6,7 +6,7 @@ Time: about 25 minutes, most of it waiting for the operator to install.
 
 == The model: add, then enable
 
-Your repository holds only the elements you picked in module 02. Getting a new one is a copy from the PolicyStack release your repository is on, done by the same launcher that created the repository: `mise run ps -- add <element>`. It copies `stack/<element>/` and commits it. You review that commit like any other.
+Your repository holds only the elements you picked in module 02. Getting a new one is a copy from the PolicyStack release your repository is on, done by the same launcher that created the repository: `mise run ps \-- add <element>`. It copies `stack/<element>/` and commits it. You review that commit like any other.
 
 A copied element changes nothing on any cluster. Every element ships with `enabled: false`, so Argo CD gets one more Application per cluster, and that Application renders no Policy until a values layer turns the element on. That gives you two separate decisions in Git: "this element is available" and "these clusters run it".
 
@@ -51,7 +51,7 @@ head -3 stack/pipelines/values.yaml
 [source,text,subs="attributes+"]
 ----
 ... feat: add compliance, pipelines ({ps_start_version})
- 20 files changed, 607 insertions(+)
+ 21 files changed, 802 insertions(+)
 stack:
   pipelines:
     enabled: false
@@ -378,7 +378,7 @@ After the next sync, `install-pipelines-{hub}` is Compliant again.
 |===
 | File | Lines | Result
 
-| `stack/pipelines/`, `stack/compliance/` | 607, written by `ps add` | Two elements available to every cluster, both off
+| `stack/pipelines/`, `stack/compliance/` | 802, written by `ps add` | Two elements available to every cluster, both off
 | `values/environments/lab.yaml` | +2 | OpenShift Pipelines installed on the hub, and on `aws-sno-1` as soon as it joins
 | `values/clusters/{hub}.yaml` | +5 | The hub's Pipelines operator upgrades only through a pull request
 |===
