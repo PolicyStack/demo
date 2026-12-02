@@ -176,12 +176,13 @@ tektonconfig.operator.tekton.dev/config condition met
 
 Reload the link:{openshift_console_url}[OpenShift console,window=_blank]. The navigation now has a *Pipelines* section, added by the operator's console plugin.
 
-Run a pipeline in a new project. This PipelineRun carries its pipeline inline, so it needs no other object:
+Run a pipeline in a new project. This PipelineRun carries its pipeline inline, so it needs no other object. It runs as the ServiceAccount `pipeline`, which the operator adds to every new project a few seconds after the project exists, so wait for it first:
 
 [source,bash,subs="attributes+"]
 ----
 oc new-project ps-demo
-oc create -n ps-demo -f - <<'EOF'
+until oc get serviceaccount pipeline -n ps-demo >/dev/null 2>&1; do sleep 5; done
+run=$(oc create -n ps-demo -o name -f - <<'EOF'
 apiVersion: tekton.dev/v1
 kind: PipelineRun
 metadata:
@@ -197,16 +198,18 @@ spec:
               script: |
                 echo "Delivered by one line in Git"
 EOF
-oc wait pipelinerun --all -n ps-demo --for=condition=Succeeded --timeout=5m
-oc logs -n ps-demo -l tekton.dev/pipelineTask=hello -c step-echo
+)
+oc wait -n ps-demo "$run" --for=condition=Succeeded --timeout=5m
+oc logs -n ps-demo -l tekton.dev/pipelineRun="${run#*/}" -c step-echo
 ----
 
 [source,text,subs="attributes+"]
 ----
-pipelinerun.tekton.dev/hello-... created
 pipelinerun.tekton.dev/hello-... condition met
 Delivered by one line in Git
 ----
+
+Without the wait, the run can start before `pipeline` exists and fail at once with `serviceaccounts "pipeline" not found`. The commands wait for and read only the run they created, so if that happens, run the block again: `oc new-project` reports that `ps-demo` already exists, and the rest starts a new run.
 
 The same run and its log are in the console's *Pipelines* section, in project `ps-demo`.
 
