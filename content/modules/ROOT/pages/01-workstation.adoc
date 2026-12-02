@@ -47,14 +47,14 @@ git config --global user.email lab-user@example.com
 
 PolicyStack does not ask you to install Python, Go, Helm or linters by hand. Each release has a `mise.toml` that pins them, and mise installs exactly those versions: uv and Python for the launcher, Go and Helm for `mise run validate` and the install chart, and the linters CI runs. You get the same tools CI uses, and moving to a new release moves the tools with it.
 
-Install mise and activate it in your shell. These are install.md's commands, unchanged:
+Install mise and activate it in your shell. These are install.md's commands, with `exec bash` replaced by `source ~/.bashrc` (see below):
 
 [source,bash,subs="attributes+"]
 ----
 curl https://mise.run | sh
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
 echo 'eval "$(mise activate bash)"' >> ~/.bashrc
-exec bash
+source ~/.bashrc
 mise --version
 ----
 
@@ -66,7 +66,7 @@ mise: installed successfully to /home/lab-user/.local/bin/mise
 ... linux-x64 (...)
 ----
 
-The installer prints its own hint to add an `eval` line to `~/.bashrc`. Skip it: the two `echo` lines above already did that. `exec bash` replaces your shell with one that reads the new `~/.bashrc`, so the lab banner prints again.
+The installer prints its own hint to add an `eval` line to `~/.bashrc`. Skip it: the two `echo` lines above already did that. `source ~/.bashrc` reads the new lines into the shell you are in. install.md uses `exec bash`, which starts a new shell instead. In this terminal that drops the rest of a pasted block: the shell has already read the whole paste, and `exec` discards the lines it has not run yet.
 
 The `eval` line is what makes mise useful. Whenever your shell is inside a repository that has a `mise.toml`, mise puts that release's tools first on your `PATH`. In `~/fleet`, `helm` will run the Helm version your PolicyStack release pins.
 

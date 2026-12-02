@@ -111,7 +111,7 @@ If it shows `export GITEA_PASSWORD=''`, read the password again from the Gitea r
 ----
 sed -i '/^export GITEA_PASSWORD=/d' ~/.bashrc
 echo "export GITEA_PASSWORD='$(oc get gitea gitea -n gitea -o jsonpath='{.status.userPassword}')'" >> ~/.bashrc
-exec bash
+source ~/.bashrc
 echo "http://{gitea_user}:$GITEA_PASSWORD@gitea.gitea.svc:3000" > ~/.git-credentials
 chmod 600 ~/.git-credentials
 echo "$GITEA_PASSWORD"

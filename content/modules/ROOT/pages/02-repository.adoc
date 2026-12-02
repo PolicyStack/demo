@@ -13,7 +13,7 @@ The Gitea operator created the user `{gitea_user}` and published its password on
 [source,bash,subs="attributes+"]
 ----
 echo "export GITEA_PASSWORD='$(oc get gitea gitea -n gitea -o jsonpath='{.status.userPassword}')'" >> ~/.bashrc
-exec bash
+source ~/.bashrc
 echo "$GITEA_PASSWORD"
 ----
 
@@ -216,7 +216,7 @@ On GitHub, every change goes through a pull request, and a required check named 
 cat >> ~/.bashrc <<'EOF'
 include::example$02/ship.bash[]
 EOF
-exec bash
+source ~/.bashrc
 type ship | head -1
 ----
 
