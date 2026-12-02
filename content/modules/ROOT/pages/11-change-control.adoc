@@ -41,23 +41,23 @@ The change you roll out is a second compliance waiver in `values/environments/la
 |`lab-1`: `cipher`
 
 |Add a second waiver on `main`
-|`cipher`, `config`
+|`cipher`, `audit`
 |`lab-1`: `cipher`
 
 |Promote `aws-sno-1` to `lab-2`
-|`cipher`, `config`
-|`lab-2`: `cipher`, `config`
+|`cipher`, `audit`
+|`lab-2`: `cipher`, `audit`
 
 |Roll back to `lab-1`
-|`cipher`, `config`
+|`cipher`, `audit`
 |`lab-1`: `cipher`
 
 |Follow `main` again
-|`cipher`, `config`
-|`main`: `cipher`, `config`
+|`cipher`, `audit`
+|`main`: `cipher`, `audit`
 |===
 
-`cipher` and `config` are short for the rules `api-server-encryption-provider-cipher` and `api-server-encryption-provider-config`.
+`cipher` and `audit` are short for the rules `api-server-encryption-provider-cipher` and `audit-log-forwarding-enabled`.
 
 == A way to see each cluster's waivers
 
@@ -203,21 +203,29 @@ Every Application of the cluster follows the pin, `lifecycle-aws-sno-1` too, so 
 
 == Change main
 
-Add a second waiver to the layer both clusters read. First check the rule on the hub, as in module 08:
+Add a second waiver to the layer both clusters read. It waives a different finding: `audit-log-forwarding-enabled`, the CIS check that the API server's audit logs are forwarded off the cluster. Nothing in this lab forwards them, so it fails on both clusters. First check the result on the hub, as in module 08:
 
 [source,bash,subs="attributes+"]
 ----
-oc get ccr -n openshift-compliance ocp4-cis-api-server-encryption-provider-config
+oc get ccr -n openshift-compliance ocp4-cis-audit-log-forwarding-enabled
 ----
 
-IMPORTANT: If the result shows `PASS` or does not exist, the waiver below still demonstrates the rollout, because the list in the Policy changes either way, but it waives nothing. To waive a real finding instead, pick another `FAIL` result from your module 08 list, read its rule name with the `compliance.openshift.io/rule` annotation command from that module, and put it in place of `api-server-encryption-provider-config` in the command below.
+[source,text]
+----
+NAME                                    STATUS   SEVERITY
+ocp4-cis-audit-log-forwarding-enabled   FAIL     medium
+----
+
+It is in the module 08 list of failed results, with severity `medium`.
+
+IMPORTANT: If the result shows `PASS` or does not exist, the waiver below still demonstrates the rollout, because the list in the Policy changes either way, but it waives nothing. To waive a real finding instead, pick another `FAIL` result from your module 08 list, read its rule name with the `compliance.openshift.io/rule` annotation command from that module, and put it in place of `audit-log-forwarding-enabled` in the command below.
 
 The command adds one line under `waivers:` and leaves your module 08 waiver as it is, whichever rule you chose there:
 
 [source,bash,subs="attributes+"]
 ----
-git switch -c waive-encryption-config
-sed -i '/^      waivers:$/a\        api-server-encryption-provider-config: "Lab cluster: etcd encryption is out of scope. LAB-2"' \
+git switch -c waive-audit-forwarding
+sed -i '/^      waivers:$/a\        audit-log-forwarding-enabled: "Lab cluster: no log store to forward audit logs to. LAB-2"' \
   values/environments/lab.yaml
 git diff
 ----
@@ -226,7 +234,7 @@ git diff
 ----
 ...
        waivers:
-+        api-server-encryption-provider-config: "Lab cluster: etcd encryption is out of scope. LAB-2"
++        audit-log-forwarding-enabled: "Lab cluster: no log store to forward audit logs to. LAB-2"
          api-server-encryption-provider-cipher: "Lab cluster: etcd encryption is out of scope. LAB-1"
 ----
 
@@ -234,8 +242,8 @@ The order of the keys does not matter: the Policy lists waived rules sorted by n
 
 [source,bash,subs="attributes+"]
 ----
-git add -A && git commit -m "feat: waive api-server-encryption-provider-config on the lab fleet"
-ship "feat: waive api-server-encryption-provider-config on the lab fleet"
+git add -A && git commit -m "feat: waive audit-log-forwarding-enabled on the lab fleet"
+ship "feat: waive audit-log-forwarding-enabled on the lab fleet"
 ----
 
 [source,text]
@@ -243,7 +251,7 @@ ship "feat: waive api-server-encryption-provider-config on the lab fleet"
 ...
 ok: no findings
 ...
-merged PR #...: feat: waive api-server-encryption-provider-config on the lab fleet (...)
+merged PR #...: feat: waive audit-log-forwarding-enabled on the lab fleet (...)
 ----
 
 If you do not want to wait for Argo CD's poll:
@@ -264,7 +272,7 @@ waivers
 
 [source,text,subs="attributes+"]
 ----
-{hub}: "api-server-encryption-provider-cipher" "api-server-encryption-provider-config"
+{hub}: "api-server-encryption-provider-cipher" "audit-log-forwarding-enabled"
 aws-sno-1: "api-server-encryption-provider-cipher"
 ----
 
@@ -303,7 +311,7 @@ git diff lab-1 lab-2 -- stack lifecycle lib values values.yaml
 diff --git a/values/environments/lab.yaml b/values/environments/lab.yaml
 ...
        waivers:
-+        api-server-encryption-provider-config: "Lab cluster: etcd encryption is out of scope. LAB-2"
++        audit-log-forwarding-enabled: "Lab cluster: no log store to forward audit logs to. LAB-2"
          api-server-encryption-provider-cipher: "Lab cluster: etcd encryption is out of scope. LAB-1"
 ----
 
@@ -328,8 +336,8 @@ waivers
 
 [source,text,subs="attributes+"]
 ----
-{hub}: "api-server-encryption-provider-cipher" "api-server-encryption-provider-config"
-aws-sno-1: "api-server-encryption-provider-cipher" "api-server-encryption-provider-config"
+{hub}: "api-server-encryption-provider-cipher" "audit-log-forwarding-enabled"
+aws-sno-1: "api-server-encryption-provider-cipher" "audit-log-forwarding-enabled"
 ----
 
 `aws-sno-1` now runs what the hub has run since the last section. The promotion was a reviewed, one-line PR, and `git log fleet/aws-sno-1.yaml` records when each cluster moved and who moved it.
@@ -369,7 +377,7 @@ waivers
 
 [source,text,subs="attributes+"]
 ----
-{hub}: "api-server-encryption-provider-cipher" "api-server-encryption-provider-config"
+{hub}: "api-server-encryption-provider-cipher" "audit-log-forwarding-enabled"
 aws-sno-1: "api-server-encryption-provider-cipher"
 ----
 
