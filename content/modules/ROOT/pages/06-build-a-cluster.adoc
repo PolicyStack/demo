@@ -1,6 +1,6 @@
 = Build a cluster
 
-So far every change configured the hub. In this module you build a second OpenShift cluster, `aws-sno-1`, in the AWS account you ordered at the start. You create one Secret, write three files and add one line to the hub's fleet file, 40 lines of YAML in all. Hive, already on the hub, does the build.
+So far every change configured the hub. In this module you build a second OpenShift cluster, `aws-sno-1`, in the AWS account you ordered at the start. You create one Secret, write three files and add two lines to the hub's fleet file, 41 lines of YAML in all. Hive, already on the hub, does the build.
 
 Your part takes about 15 minutes. The build then runs on its own for about an hour, and you carry on with the next modules while it does.
 
@@ -166,7 +166,7 @@ include::example$06/values/environments/lab.yaml[]
 EOF
 ----
 
-Add it to the hub's fleet file as the first entry. Layers are read top to bottom and later ones win, so the hub's own settings in `acm/{hub}.yaml` still override the shared layer:
+Add it to the hub's fleet file. Until now that file held only `revision: main`; it gains a `valueFiles` list with the lab layer as its only entry. Layers are read top to bottom and later ones win, and `values/clusters/{hub}.yaml` is read after every listed layer, so the hub's own settings still override the shared layer:
 
 [source,bash,subs="attributes+"]
 ----
@@ -174,6 +174,8 @@ cat > fleet/hubs/{hub}.yaml <<'EOF'
 include::example$06/fleet/hubs/demo-hub.yaml[]
 EOF
 ----
+
+NOTE: A `valueFiles` entry that names a missing file fails the validator with POLICY050 and POLICY052. Argo CD skips a missing values file without an error, so the validator is the only thing that catches it. You will make that mistake on purpose in xref:09-guardrails.adoc[module 9].
 
 == Step 3: How the lab builds on AWS
 
@@ -411,7 +413,7 @@ Concepts: link:{ps_docs}/concepts/lifecycle/[Cluster lifecycle,window=_blank]. S
 |An empty layer the hub and `aws-sno-1` both read. Nothing changes yet.
 
 |`fleet/hubs/{hub}.yaml`
-|+1
+|+2
 |The hub reads the lab layer.
 
 |`values/platforms/aws-sno.yaml`
@@ -423,5 +425,5 @@ Concepts: link:{ps_docs}/concepts/lifecycle/[Cluster lifecycle,window=_blank]. S
 |Application `lifecycle-aws-sno-1`, Policy `present-lifecycle-aws-sno-1`, a Hive ClusterDeployment, and a single-node OpenShift build on AWS that finishes in about an hour.
 |===
 
-40 lines of YAML and one Secret started the build. PolicyStack added no controller for it: Hive, which ships with ACM, runs the installer.
+41 lines of YAML and one Secret started the build. PolicyStack added no controller for it: Hive, which ships with ACM, runs the installer.
 ****

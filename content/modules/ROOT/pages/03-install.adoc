@@ -5,7 +5,7 @@ Your hub needs two things before PolicyStack can manage anything:
 . *Red Hat Advanced Cluster Management (ACM)*. ACM applies Policies to clusters and reports whether each cluster complies. Your lab cluster has OpenShift GitOps (Argo CD) already, installed by RHDP, but no ACM.
 . *PolicyStack's install pointer*. One command applies an ApplicationSet that points the hub's Argo CD at your repository, and Argo CD installs the rest of PolicyStack from Git.
 
-Both follow the "Install the operators" and "Install PolicyStack" steps of the link:{ps_docs}/start/install/#install-the-operators[installation guide,window=_blank], taking the *Hub that already runs GitOps* path because RHDP installed GitOps for you. The guide's "Add the hub's fleet file" step between them is already done: the launcher wrote the file in module 2 and you pushed it. Allow about 30 minutes, most of it waiting for ACM to start.
+Both follow the "Install the operators" and "Install PolicyStack" steps of the link:{ps_docs}/start/install/#install-the-operators[installation guide,window=_blank]. RHDP installed GitOps for you, so the operators step takes the link:{ps_docs}/reference/install/#existing-hub[Existing hub,window=_blank] path, tab *Runs GitOps, not ACM*. The hub's two files the guide asks for are already on `main`: the launcher wrote `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml` in module 2 and you pushed them. Allow about 30 minutes, most of it waiting for ACM to start.
 
 Run everything from your repository:
 
@@ -59,19 +59,19 @@ Compare what RHDP installed with what the chart renders:
 | OperatorGroup | `openshift-gitops-operator-og` | *`openshift-gitops-operator`*
 |===
 
-Only the OperatorGroup name differs. In the next step you put RHDP's name in a settings file, so the chart reuses RHDP's OperatorGroup instead of adding a second one. Nothing on the cluster is renamed.
+Only the OperatorGroup name differs. In the next step you put RHDP's name in the hub's values file, so the chart reuses RHDP's OperatorGroup instead of adding a second one. Nothing on the cluster is renamed.
 
 The chart's names are the ones the `acm` and `gitops` elements use. That matters in xref:12-handover.adoc[Hand ACM and GitOps to PolicyStack], where the elements take over these objects in place and nothing is installed twice.
 
 .If a row other than OperatorGroup differs
 [%collapsible]
 ====
-If the namespace, the Subscription name, the package or the catalog differs, the chart can't take over RHDP's GitOps. Leave it alone and install ACM only. Write the settings file in the next step anyway, then run this loop in place of the one under <<_run_the_operators_chart>>. `stack.gitops.operatorPolicies.gitops=null` removes GitOps from what the chart renders:
+If the namespace, the Subscription name, the package or the catalog differs, the chart can't take over RHDP's GitOps. Leave it alone and install ACM only. Edit the hub's values file in the next step anyway, then run this loop in place of the one under <<_run_the_operators_chart>>. `stack.gitops.operatorPolicies.gitops=null` removes GitOps from what the chart renders:
 
 [source,bash,subs="attributes+"]
 ----
 until helm template install/operators -f stack/acm/values.yaml -f stack/gitops/values.yaml \
-      -f values/acm/{hub}.yaml --set stack.gitops.operatorPolicies.gitops=null | oc apply -f -; do sleep 30; done
+      -f values/clusters/{hub}.yaml --set stack.gitops.operatorPolicies.gitops=null | oc apply -f -; do sleep 30; done
 ----
 
 In module 12, leave the `gitops` element off and hand over `acm` only.
@@ -79,46 +79,69 @@ In module 12, leave the `gitops` element off and hand over `acm` only.
 
 === Write the hub's operator settings
 
-A *values layer* is a YAML file under `values/` that turns PolicyStack elements on and configures them. Settings for an element go under `stack.<element>`. This layer holds two settings for the hub's own operators:
+A *values layer* is a YAML file under `values/` that turns PolicyStack elements on and configures them. Settings for an element go under `stack.<element>`. Most layers are shared, and a cluster lists the ones it reads in its fleet file. `values/clusters/{hub}.yaml` is the hub's own layer: the hub reads it last, after every layer its fleet file lists, without the fleet file listing it.
 
-* `availabilityConfig: Basic` runs ACM with single replicas. The default, `High`, runs extra replicas of ACM's components, which a one-cluster lab doesn't need.
-* `operatorGroup.name` tells the chart, and later the `gitops` element, to use RHDP's OperatorGroup.
+The launcher wrote this file in module 2 with one block, `stack.gitops.policies`, which turns off two of the `gitops` element's policies. `instance` would manage the Argo CD instance `openshift-gitops`, which delivers PolicyStack itself: a bad value there would break the path that delivers the fix. `link` is the console link to that instance and would stay Pending. Neither changes anything until module 12 turns `gitops` on, and both stay off after that. See link:{ps_docs}/reference/fleet/#hub-file[Hub file,window=_blank].
 
-Create it on a branch and ship it, the same three steps you will use for every change in this lab:
+Add two settings for the hub's own operators:
+
+* `acm.config.availabilityConfig: Basic` runs ACM with single replicas. The default, `High`, runs extra replicas of ACM's components, which a one-cluster lab doesn't need.
+* `gitops.operatorPolicies.gitops.operatorGroup.name` tells the chart, and later the `gitops` element, to use RHDP's OperatorGroup.
+
+Both go inside the `stack:` and `gitops:` maps the launcher wrote. Helm keeps only the last of two equal keys, so a second `stack:` or `gitops:` block would drop the launcher's lines; the validator only warns about it (POLICY054). The command below writes the whole file: the launcher's lines unchanged, plus the new ones.
+
+Create a branch and edit the file:
 
 [source,bash,subs="attributes+"]
 ----
 git switch -c hub-operators
-mkdir -p values/acm
-cat > values/acm/{hub}.yaml <<'EOF'
-include::example$03/values/acm/demo-hub.yaml[]
+cat > values/clusters/{hub}.yaml <<'EOF'
+include::example$03/values/clusters/demo-hub.yaml[]
 EOF
-git add -A && git commit -m "feat: add operator settings for {hub}"
-ship "feat: add operator settings for {hub}"
-----
-
-.values/acm/{hub}.yaml
-[source,yaml,subs="attributes+"]
-----
-include::example$03/values/acm/demo-hub.yaml[]
+git diff --stat
 ----
 
 [source,text]
 ----
-[validate] $ make -C tools/validator validate BASE_BRANCH="${BASE_BRANCH:-main}"
+ values/clusters/demo-hub.yaml | 7 +++++++
+ 1 file changed, 7 insertions(+)
+----
+
+.values/clusters/{hub}.yaml
+[source,yaml,subs="attributes+"]
+----
+include::example$03/values/clusters/demo-hub.yaml[]
+----
+
+Seven lines added, none changed: the three `acm` lines before the launcher's comment, and the four `operatorPolicies` lines at the top of `gitops`.
+
+Commit and ship it: branch, edit, commit, `ship`, the same four steps you will use for every change in this lab:
+
+[source,bash,subs="attributes+"]
+----
+git add -A && git commit -m "feat: add operator settings for {hub}"
+ship "feat: add operator settings for {hub}"
+----
+
+[source,text]
+----
+[validate] $ make -C tools/validator validate BASE_BRANCH="${BASE_BRANCH:-main}" ELEMENT="${usage_element:-}"
 ...
-go build -trimpath -o bin/policystack-validator ./cmd/policystack-validator
+ok   upgrade/at-target
+ok   upgrade/available-update
+ok   upgrade/conditional-held
+ok   upgrade/hosted
+ok   upgrade/in-progress
+5 passed, 0 failed
 time=... level=INFO msg="POLICY080 schema check" validated=0
 ok: no findings
 ...
 merged PR #1: feat: add operator settings for demo-hub (...)
 ----
 
-The first `mise run validate` builds the validator from source, so it takes 2 to 3 minutes. Later runs take seconds. The validator renders every element for `{hub}`, whose fleet file the launcher wrote, and checks the result. `validated=0` means the render produced no Policies to check: every element is still off.
+`mise run validate` takes a few seconds. It first runs each element's test cases, `stack/<element>/tests.yaml`; of your four elements, only `upgrade` has any. Then it renders every element for `{hub}`, with both of the hub's files, and checks the result. `validated=0` means the render produced no Policies to check: every element is still off.
 
-TIP: If the build fails with `stream error ... INTERNAL_ERROR`, the Go module proxy dropped a download. Run the same `ship` line again; you are still on the branch.
-
-No cluster reads this file yet. The operators chart reads it from your clone in the next step, and module 4 lists it in the hub's fleet file so the elements read it too. Either way, the setting lives in Git from the start.
+The operators chart reads this file from your clone in the next step. Once the bootstrap command has run, every Application of the hub reads it too, so the settings you install the operators with are the ones PolicyStack enforces after the handover in module 12.
 
 [#_run_the_operators_chart]
 === Run the operators chart
@@ -128,7 +151,7 @@ No cluster reads this file yet. The operators chart reads it from your clone in 
 [source,bash,subs="attributes+"]
 ----
 until helm template install/operators -f stack/acm/values.yaml -f stack/gitops/values.yaml \
-      -f values/acm/{hub}.yaml | oc apply -f - && oc get argocd/openshift-gitops -n openshift-gitops; do sleep 30; done
+      -f values/clusters/{hub}.yaml | oc apply -f - && oc get argocd/openshift-gitops -n openshift-gitops; do sleep 30; done
 ----
 
 The chart renders seven objects: the two Namespaces, the two OperatorGroups (RHDP's name for GitOps), the two Subscriptions (ACM on channel `release-2.17`, GitOps on `latest`, both with automatic approval) and a `MultiClusterHub` with `availabilityConfig: Basic`. `oc apply` updates RHDP's GitOps objects in place and creates the ACM ones.
@@ -182,7 +205,7 @@ PolicyStack has three kinds of files, all in your repository:
 |===
 | File | Where | What it does
 | Element | `stack/<element>/` | A Helm chart that turns settings for one product into ACM Policies. Every element ships off. You picked `user-monitoring` in module 2; `acm`, `gitops` and `upgrade` come with every repository.
-| Layer | `values/**.yaml` | Turns elements on and configures them. `values/acm/{hub}.yaml`, which you wrote above, is one.
+| Layer | `values/**.yaml` | Turns elements on and configures them. `values/clusters/{hub}.yaml`, which you edited above, is the hub's own.
 | Fleet file | `fleet/<cluster>.yaml`, or `fleet/hubs/<hub>.yaml` for the hub | Enrolls one cluster: which Git revision it reads and which layers, in order.
 |===
 
@@ -361,7 +384,7 @@ That is all of PolicyStack on the hub: 11 Kubernetes objects. You applied one by
 [cols="2,1,3",options="header"]
 |===
 | Change | Lines | Result
-| `values/acm/{hub}.yaml`, one PR | 10 | The operators chart matched RHDP's GitOps, and ACM runs with single replicas. Module 12 reuses the same file.
+| `values/clusters/{hub}.yaml`, one PR | 7 added | The operators chart matched RHDP's GitOps, and ACM runs with single replicas. Module 12 reuses the same file.
 | The operators chart loop | 1 command | ACM installed on channel `release-2.17`; the hub manages itself as `local-cluster`.
 | A read-only token and the `policystack-repo` Secret | 2 commands | Argo CD can read your private repository.
 | The bootstrap command | 2 lines | One ApplicationSet applied by hand; Argo CD installed the rest from Git. 11 objects, no new controller. PolicyStack now watches `fleet/` on `main`, and `install/` changes arrive through Git.

@@ -129,6 +129,11 @@ ship "chore(policystack): update to <release>"
 If the update changes `install/`, there is nothing extra to run: the hub applies it at the merge (see the next
 section).
 
+The framework commit also moves the `policystack-validator` version that `mise.toml` pins. `mise run` installs a
+missing pinned tool before it runs a task, so the `validate` step of `mise run update` first downloads the new release's
+validator, and that validator checks your files. If the download fails with a 404, see
+xref:troubleshooting.adoc#validator-404[`mise install` fails with a 404 for `policystack-validator`].
+
 .What a real update looks like
 [%collapsible]
 ====
@@ -292,6 +297,12 @@ done on branch policystack/update-{ps_version}, nothing pushed
 +
 Then `mise run validate` runs on the branch. It ends with `ok: no findings`, or with what the new release's validator
 reports against your files: fix that on this branch before you ship.
++
+The framework commit moved the `policystack-validator` version in `mise.toml` to {ps_version}. `mise run` installs a
+missing pinned tool before it runs a task, so this `validate` first downloads the {ps_version} validator. If the
+download fails with a 404, see
+xref:troubleshooting.adoc#validator-404[`mise install` fails with a 404 for `policystack-validator`], then run
+`mise run validate` again on the branch.
 +
 WARNING: If the launcher refuses with `required stop`, a release between {ps_start_version} and {ps_version} must be
 taken first. Run `mise run update`, pick the release it offers, ship it, then run this step again.

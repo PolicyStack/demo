@@ -4,7 +4,7 @@ PolicyStack is a GitOps framework for OpenShift fleets. A Git repository holds t
 
 In this lab you install it on one OpenShift cluster, the hub `{hub}`, configure that hub from Git, then build a second cluster on AWS from one file, configure both from one shared file, and destroy the new cluster again.
 
-Keep count as you go. PolicyStack adds 11 objects to the hub, one of them applied by hand, and runs no controller. The hub's fleet file is 3 lines, one of them written by the launcher, and turning on monitoring takes a 9-line file. Building a cluster takes a 10-line fleet file plus a 27-line platform layer, and destroying it one more line. Module 17 adds up everything you typed.
+Keep count as you go. PolicyStack adds 11 objects to the hub, one of them applied by hand, and runs no controller. The hub's fleet file is 3 lines, one of them written by the launcher, and turning on monitoring takes seven lines in the hub's own values file. Building a cluster takes a 10-line fleet file plus a 27-line platform layer, and destroying it one more line. Module 17 adds up everything you typed.
 
 [#order-aws]
 == Start here: order an AWS account
@@ -58,15 +58,15 @@ Everything PolicyStack creates lives on the hub. Only ACM changes clusters, thro
 | xref:01-workstation.adoc[01 Your workstation] | Install the tools and log in to the hub | 10
 | xref:02-repository.adoc[02 Create your repository] | Create your fleet repository from a PolicyStack release and push it to Gitea | 15
 | xref:03-install.adoc[03 Install ACM and PolicyStack] | Install ACM, then one bootstrap command lets Argo CD install PolicyStack from your repository | 30
-| xref:04-enroll.adoc[04 The hub's fleet file] | The bootstrap gave the hub one Argo CD Application per element; two lines give them the hub's operator settings | 15
-| xref:05-first-config.adoc[05 Your first configuration] | Turn on user workload monitoring with one 9-line file, then watch ACM undo a manual change | 20
+| xref:04-enroll.adoc[04 The hub's fleet file] | The bootstrap gave the hub one Argo CD Application per element; read the hub's two files and the order its values apply in | 15
+| xref:05-first-config.adoc[05 Your first configuration] | Turn on user workload monitoring with seven lines in the hub's values file, then watch ACM undo a manual change | 20
 | xref:06-build-a-cluster.adoc[06 Build a cluster] | A 10-line fleet file starts a single-node cluster build on AWS | 15, then ~60 in the background
 | xref:07-operators.adoc[07 Add operators] | Two lines add OpenShift Pipelines to every lab cluster; five more pin its version on the hub | 25
 | xref:08-compliance.adoc[08 Compliance as code] | Run a CIS scan and waive one rule: 8 lines in one file | 25
 | xref:09-guardrails.adoc[09 Mistakes stop at the PR] | Make four common mistakes and watch the validator refuse each one | 15
 | xref:10-new-cluster.adoc[10 Meet your new cluster] | Log in to the new cluster, already configured from the shared layer | 15
 | xref:11-change-control.adoc[11 Roll out a change safely] | Pin a cluster to a tag, roll a change out one cluster at a time, roll it back | 25
-| xref:12-handover.adoc[12 Hand ACM and GitOps to PolicyStack] | Seven lines let PolicyStack manage the hub's own operators, without reinstalling them | 15
+| xref:12-handover.adoc[12 Hand ACM and GitOps to PolicyStack] | Two lines let PolicyStack manage the hub's own operators, without reinstalling them | 15
 | xref:13-update.adoc[13 Keep PolicyStack current] | Check for a PolicyStack release and see how an update arrives as a pull request | 10
 | xref:14-removal.adoc[14 Remove configuration safely] | One changed line turns an element off; see what is removed and what stays | 15
 | xref:15-destroy.adoc[15 Destroy the cluster] | One line in the fleet file deletes the AWS cluster | 20

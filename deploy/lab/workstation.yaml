@@ -60,9 +60,6 @@ spec:
               value: /opt/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
             - name: RUNCOMMAND
               value: tmux -f /opt/lab/tmux.conf new-session -A -s lab
-            # The validator build peaks near 1.2 GB with two parallel jobs.
-            - name: GOFLAGS
-              value: -p=2
           ports:
             - containerPort: 7681
           readinessProbe:

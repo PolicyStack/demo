@@ -1,6 +1,6 @@
 = The hub's fleet file
 
-The bootstrap command in module 3 read `fleet/hubs/{hub}.yaml`, the one-line file the launcher wrote in module 2, so the hub is already enrolled. Argo CD creates a cluster's Applications as soon as its fleet file is on `main`. In this module you check the hub's Applications, then add two lines to its fleet file so they read the operator settings from module 3.
+The bootstrap command in module 3 read `fleet/hubs/{hub}.yaml`, the one-line file the launcher wrote in module 2, so the hub is already enrolled. Argo CD creates a cluster's Applications as soon as its fleet file is on `main`. In this module you check the hub's Applications and read the two files they take their settings from. You change nothing.
 
 == Watch the Applications appear
 
@@ -106,7 +106,7 @@ Each cluster and element pair becomes one Application named `<element>-<hubName>
 . `stack/<element>/values.yaml`: the element's defaults
 . `values.yaml`: the repository's root settings
 . every `valueFiles` entry in the fleet file, in order
-. `values/clusters/{hub}.yaml`: always added last, never listed. It does not exist yet; Argo CD skips a missing values file here.
+. `values/clusters/{hub}.yaml`: always added last, never listed. The launcher wrote it in module 2, and you added the operator settings to it in module 3.
 
 The output is ACM Policies in the `pstack` namespace on the hub. PolicyStack runs no controller of its own: the ApplicationSet, Argo CD and ACM do all of this.
 ====
@@ -139,7 +139,7 @@ oc get applications.argoproj.io acm-{hub} -n openshift-gitops -o jsonpath='{.spe
 ["values.yaml","../../values.yaml","../../values/clusters/{hub}.yaml"]
 ----
 
-The paths are relative to `stack/acm/`. The last file does not exist yet; you create it in the next module. The layer you wrote in module 3, `values/acm/{hub}.yaml`, is not in the list: the launcher's file lists no layers.
+The paths are relative to `stack/acm/`. The last entry is the file you edited in module 3. Nothing sits between it and the repository's `values.yaml`, because the hub's fleet file lists no layers yet.
 
 === The same view in Argo CD
 
@@ -147,59 +147,39 @@ Open link:{argocd_url}[Argo CD,window=_blank] and log in through OpenShift with 
 
 NOTE: If Argo CD shows no Applications while `oc` lists them, your OpenShift user is not in a group the `openshift-gitops` instance maps to an Argo CD role. Everything in this lab can be followed with `oc`, so carry on.
 
-== List the hub's layer
+== The hub's two files
 
-The launcher's file holds only `revision: main`. Add `acm/{hub}.yaml`, the layer you wrote in module 3, under `valueFiles`. You used it then to install ACM with the operators chart. Listing it here means the hub's `acm` and `gitops` Applications read the same settings, which matters in xref:12-handover.adoc[module 12] when PolicyStack takes over both operators.
-
-In the Workstation tab, create a branch, rewrite the file and ship it:
+In the Workstation tab, read the hub's fleet file. It is still the line the launcher wrote:
 
 [source,bash,subs="attributes+"]
 ----
 cd ~/fleet
-git switch -c hub-layer
-cat > fleet/hubs/{hub}.yaml <<'EOF'
-include::example$04/fleet/hubs/demo-hub.yaml[]
-EOF
-git add -A && git commit -m "feat: list operator settings for {hub}"
-ship "feat: list operator settings for {hub}"
+cat fleet/hubs/{hub}.yaml
 ----
 
-.fleet/hubs/{hub}.yaml
-[source,yaml,subs="attributes+"]
+[source,yaml]
 ----
-include::example$04/fleet/hubs/demo-hub.yaml[]
-----
-
-The first line is the launcher's; the two `valueFiles` lines are new. `ship` runs the validator first. It checks the fleet file's keys (POLICY050), that `main` holds every file the fleet file lists (POLICY052), and renders every element for `{hub}`.
-
-[source,text,subs="attributes+"]
-----
-...
-time=... level=INFO msg="POLICY080 schema check" validated=0
-ok: no findings
-...
-merged PR #...: feat: list operator settings for {hub} (...)
+revision: main
 ----
 
-`validated=0` means the render produced no Policies to check: `values/acm/{hub}.yaml` configures `acm` and `gitops` without turning them on, so they stay off.
-
-NOTE: A valueFiles entry that does not exist on `main` would fail here with POLICY050 and POLICY052. Argo CD skips a missing file without an error, so the validator is the only thing that catches it. You will make that mistake on purpose in xref:09-guardrails.adoc[module 9].
-
-== Check the new layer
-
-Argo CD picks up the merge within about 6 minutes, for the same reasons as above. Run the same command until the layer appears:
+Its values file holds the launcher's guard and your operator settings from module 3:
 
 [source,bash,subs="attributes+"]
 ----
-oc get applications.argoproj.io acm-{hub} -n openshift-gitops -o jsonpath='{.spec.source.helm.valueFiles}{"\n"}'
+cat values/clusters/{hub}.yaml
 ----
 
-[source,text,subs="attributes+"]
+[source,yaml,subs="attributes+"]
 ----
-["values.yaml","../../values.yaml","../../values/acm/{hub}.yaml","../../values/clusters/{hub}.yaml"]
+include::example$03/values/clusters/demo-hub.yaml[]
 ----
 
-The Applications did not change otherwise, and still no Policy exists.
+Each file has its own job:
+
+* `fleet/hubs/{hub}.yaml` enrolls the hub and lists the shared layers it reads, the ones a managed cluster in the same environment would list too. It lists none yet. xref:06-build-a-cluster.adoc[Module 6] adds the first.
+* `values/clusters/{hub}.yaml` holds what only this hub gets. It is read after every listed layer, so it overrides them, and it is never listed.
+
+Everything you have set so far is for the hub alone, which is why the fleet file is still one line.
 
 == Turning an element on
 
@@ -213,11 +193,11 @@ IMPORTANT: Every shipped element enforces by default. A layer that turns an elem
 |===
 |File |Lines |What it caused
 
-|`fleet/hubs/{hub}.yaml`
-|2 added (the launcher wrote `revision: main`)
-|The hub's four Applications, one per element in `stack/`, now read `values/acm/{hub}.yaml` at `main`
+|None
+|0
+|You read the hub's four Applications, one per element in `stack/`, and the two files they read at `main`: `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml`
 
 |===
 
-No Policy exists and nothing on the cluster changed. The hub is enrolled: from now on, a merged values change is all it takes to configure it. In xref:05-first-config.adoc[the next module] you turn on user workload monitoring with one file.
+No Policy exists and nothing on the cluster changed. The hub is enrolled: from now on, a merged values change is all it takes to configure it. In xref:05-first-config.adoc[the next module] you turn on user workload monitoring with seven lines in `values/clusters/{hub}.yaml`.
 ****

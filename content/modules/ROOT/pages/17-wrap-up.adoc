@@ -1,43 +1,43 @@
 = What you did
 :page-duration: 5
-:lab-prs: 17
+:lab-prs: 16
 ifeval::["{ps_start_version}" != "{ps_version}"]
-:lab-prs: 18
+:lab-prs: 17
 endif::[]
 
 You configured two OpenShift clusters, built one of them and destroyed it again, and every change went through Git. This page counts what you typed against what it caused, and lists where to go next.
 
 == Module by module
 
-Line counts are the lines you wrote or changed in your repository. Files the launcher copied are not counted.
+Line counts are the lines you wrote or changed in your repository. Files and lines the launcher copied or wrote are not counted.
 
 [cols="1,3,1,4",options="header"]
 |===
 | Module | What you changed | Lines | What it caused
 
 | xref:02-repository.adoc[02]
-| `mise run ps \-- install ~/fleet` with hub name `{hub}`, then `git push`
+| The launcher, `policystack install ~/fleet`, with hub name `{hub}`, then `git push`
 | 0
-| A repository with the framework and four elements from `{ps_start_version}`, recorded in `.copier-answers.yml`, and the hub's fleet file `fleet/hubs/{hub}.yaml`, written by the launcher.
+| A repository with the framework and four elements from `{ps_start_version}`, recorded in `.copier-answers.yml`, and the hub's two files, written by the launcher: its fleet file `fleet/hubs/{hub}.yaml` and its values file `values/clusters/{hub}.yaml`, which keeps the Argo CD instance and console link off.
 
 | xref:03-install.adoc[03]
-| `values/acm/{hub}.yaml`, then the bootstrap command with `hubName` and `gitRepo`
-| 10
+| `values/clusters/{hub}.yaml`, then the bootstrap command with `hubName` and `gitRepo`
+| 7
 | ACM installed from `redhat-operators`. The bootstrap applied one object, the ApplicationSet `policystack-install`, and its Application `policystack` synced `install/` from your repository: 11 objects on the hub, among them the ApplicationSets `policystack` and `policystack-lifecycle`. No controller.
 
 | xref:04-enroll.adoc[04]
-| `valueFiles` in `fleet/hubs/{hub}.yaml`
-| 2
-| The hub's Argo CD Applications, one per element (`acm`, `gitops`, `upgrade`, `user-monitoring`), read `values/acm/{hub}.yaml`. The bootstrap had already created them.
+| Nothing
+| 0
+| The hub's Argo CD Applications, one per element (`acm`, `gitops`, `upgrade`, `user-monitoring`), read `values/clusters/{hub}.yaml` last, without the fleet file listing it. The bootstrap had already created them.
 
 | xref:05-first-config.adoc[05]
 | `values/clusters/{hub}.yaml`
-| 9
+| 7
 | User workload monitoring on the hub, reported by `config-user-monitoring-{hub}` and `ready-user-monitoring-{hub}`. ACM put back a setting you removed by hand.
 
 | xref:06-build-a-cluster.adoc[06]
-| `values/environments/lab.yaml`, one line in `fleet/hubs/{hub}.yaml`, `values/platforms/aws-sno.yaml`, `fleet/aws-sno-1.yaml`. The AWS keys went into a Secret with `oc`, never into Git.
-| 2 + 1 + 27 + 10
+| `values/environments/lab.yaml`, two lines in `fleet/hubs/{hub}.yaml`, `values/platforms/aws-sno.yaml`, `fleet/aws-sno-1.yaml`. The AWS keys went into a Secret with `oc`, never into Git.
+| 2 + 2 + 27 + 10
 | Policy `present-lifecycle-aws-sno-1` had Hive build a single-node OpenShift cluster on AWS and join it to ACM.
 
 | xref:07-operators.adoc[07]
@@ -66,8 +66,8 @@ Line counts are the lines you wrote or changed in your repository. Files the lau
 | The hub took the waiver at once. `aws-sno-1` took it only when its pin moved, and lost it when the pin moved back.
 
 | xref:12-handover.adoc[12]
-| `values/acm/{hub}.yaml`
-| 7
+| `enabled: true` for `acm` and `gitops` in `values/clusters/{hub}.yaml`
+| 2
 | `hub-acm-{hub}`, `install-acm-{hub}` and `install-gitops-{hub}` now manage the hub's own operators. Nothing was reinstalled.
 
 ifeval::["{ps_start_version}" == "{ps_version}"]
@@ -101,7 +101,7 @@ endif::[]
 
 == The totals
 
-* *Six files, 85 lines of YAML.* After module 12 they held the whole configuration of both clusters, including how to build one of them. Not counting the optional steps, you typed or changed 90 lines in {lab-prs} pull requests, and `ship` validated every one before it merged.
+* *Five files, 87 lines of YAML, 14 of them written by the launcher.* After module 12 they held the whole configuration of both clusters, including how to build one of them. Not counting the optional steps, you typed or changed 79 lines in {lab-prs} pull requests, and `ship` validated every one before it merged.
 * *One layer, every cluster.* `values/environments/lab.yaml` configured the hub and `aws-sno-1` together. The new cluster needed no step of its own after it joined.
 * *A cluster is a file.* A 10-line fleet file and a 27-line platform layer built a cluster on AWS. One added line destroyed it.
 * *Every change was a commit, checked before the merge.* `git log` holds who changed what, when and why. Run `git log --oneline` in `~/fleet` to read the whole lab back as commits.
@@ -118,7 +118,7 @@ IMPORTANT: If you skipped xref:15-destroy.adoc[Destroy the cluster], `aws-sno-1`
 == Next steps
 
 Do it for real on GitHub::
-The steps are the ones you followed here: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md[Installation,window=_blank]. On GitHub you also get what Gitea could not give you in this lab, set up in link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md#protect-the-repository[Protect the repository,window=_blank]: required `ci` and `pr-title` checks in place of `ship`, a Render Diff comment on every PR, and `CODEOWNERS` on `fleet/`.
+The steps are the ones you followed here: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md[Installation,window=_blank]. On GitHub you also get what Gitea could not give you in this lab: a Render Diff comment on every PR, plus the required `ci` and `pr-title` checks in place of `ship` and `CODEOWNERS` on `fleet/`, both set up in link:{ps_docs}/reference/ci/#required-checks[Required checks,window=_blank].
 
 Pick more elements::
 The link:https://github.com/PolicyStack/PolicyStack/tree/{ps_start_version}/stack[element catalog,window=_blank] holds every element at `{ps_start_version}`, each with a README that lists its settings. Add one with `mise run ps \-- add <element>` and turn it on in a layer, as you did with Pipelines. To write your own, read link:{ps_docs}/develop/elements/[Writing an element,window=_blank].
@@ -134,5 +134,5 @@ link:https://github.com/PolicyStack/PolicyStack[PolicyStack on GitHub,window=_bl
 
 .What you did
 ****
-No files changed. Across the lab, {lab-prs} pull requests and 85 lines of YAML in six files built, configured and destroyed a cluster, configured the hub, and left every change in `git log`.
+No files changed. Across the lab, {lab-prs} pull requests and 87 lines of YAML in five files built, configured and destroyed a cluster, configured the hub, and left every change in `git log`.
 ****

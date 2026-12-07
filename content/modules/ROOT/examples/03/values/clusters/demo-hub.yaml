@@ -1,0 +1,20 @@
+# Hub-only values for demo-hub: the hub reads this file last, without its fleet file listing it.
+# Hand the hub's ACM and Argo CD to the acm and gitops elements here:
+# https://policystk.io/2.1/guides/operators/#hand-the-operators-to-policystack
+stack:
+  acm:
+    config:
+      availabilityConfig: Basic  # single replicas: a lab hub
+  # PolicyStack never reconciles the Argo CD instance that delivers it: a bad value there would
+  # break the path that delivers the fix. link is the console link to that instance and would stay
+  # Pending. Changes nothing while gitops is off.
+  gitops:
+    operatorPolicies:
+      gitops:
+        operatorGroup:
+          name: openshift-gitops-operator-og  # the OperatorGroup RHDP created
+    policies:
+      instance:
+        enabled: false
+      link:
+        enabled: false

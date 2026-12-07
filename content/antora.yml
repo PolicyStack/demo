@@ -16,12 +16,13 @@ asciidoc:
     # The release the learner installs, and the release the update module moves to. Keep both on
     # the newest release. Within a major, raise only ps_version. Across a major, or onto or past a
     # release with a `stop: true` upgrade step, raise both: module 13 does not take the learner
-    # through a required stop.
-    ps_start_version: v2.0.0
-    ps_version: v2.0.0
+    # through a required stop. Also raise both for a release that changes what the launcher writes
+    # or the install steps: modules 2 to 5 follow the install of ps_start_version.
+    ps_start_version: v2.1.0
+    ps_version: v2.1.0
     ps_repo: https://github.com/PolicyStack/PolicyStack.git
     # The docs site is versioned per minor; unversioned paths do not resolve.
-    ps_docs: https://policystk.io/2.0
+    ps_docs: https://policystk.io/2.1
     hub: demo-hub
     gitea_user: lab-user
     gitea_url: 'https://gitea-gitea.{openshift_cluster_ingress_domain}'

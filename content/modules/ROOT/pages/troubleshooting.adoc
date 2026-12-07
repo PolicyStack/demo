@@ -32,11 +32,12 @@ error: You must be logged in to the server (Unauthorized)
 
 Your login token expired. Repeat the *Copy login command* steps from xref:01-workstation.adoc[Your workstation] and paste the new `oc login` line. Nothing else needs to be redone.
 
-=== The first `mise run validate` is slow, or fails with a Go proxy error
+[[validator-404]]
+=== `mise install` fails with a 404 for `policystack-validator`
 
-The first run builds the validator from source and downloads its Go modules. On this workstation that takes a few minutes, with little output. Later runs take seconds.
+The validator is a binary attached to the GitHub release of the PolicyStack version your `mise.toml` pins, and `mise install` downloads it from there. A release attaches its validator binaries a few minutes after its tag appears, so a release that is only minutes old answers 404. Wait a few minutes and run `mise install` again. A 404 that lasts more than an hour means the upload failed: tell your lab administrator.
 
-If it stops with a Go proxy error such as `stream error ... INTERNAL_ERROR`, the download failed once. Run `mise run validate` again; it picks up where it stopped. The same applies when the error appears inside `ship`: run `ship` again with the same title.
+`mise run` installs a missing pinned tool before it runs a task, so the same 404 can appear inside `mise run validate`, `ship` or `mise run update` the first time a branch pins a validator you do not have yet, as after an update in xref:13-update.adoc[Keep PolicyStack current]. The fix is the same: wait, then run `mise run validate` again, or `ship` with the same title.
 
 == Shipping a change
 

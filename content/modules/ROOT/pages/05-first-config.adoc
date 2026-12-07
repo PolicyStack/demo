@@ -1,6 +1,6 @@
 = Your first configuration
 
-In this module you turn on User Workload Monitoring (UWM) on the hub: the Prometheus and Thanos Ruler that collect metrics from your own applications. You write one file of 9 lines and merge it. Everything after that, the ConfigMaps, the monitoring pods, the storage and the compliance report, comes from that file.
+In this module you turn on User Workload Monitoring (UWM) on the hub: the Prometheus and Thanos Ruler that collect metrics from your own applications. You add 7 lines to the hub's own values file and merge them. Everything after that, the ConfigMaps, the monitoring pods, the storage and the compliance report, comes from those lines.
 
 Then you break the configuration by hand and watch ACM put it back.
 
@@ -22,14 +22,11 @@ Each Application renders its element's Helm chart with a list of values files. L
 |`values.yaml`
 |Settings shared by every element and cluster in the repository
 
-|`values/acm/demo-hub.yaml`
-|The hub's ACM and GitOps settings from module 03, listed in `fleet/hubs/demo-hub.yaml`
-
 |`values/clusters/demo-hub.yaml`
-|The hub's own file. Read last, so it wins. You never list it.
+|The hub's own file: the launcher's `gitops` guard and your operator settings from module 03. Read last, so it wins. You never list it.
 |===
 
-The last file is the one you write now. It does not exist yet, and every Application already names it: the ApplicationSet appends `values/clusters/<cluster>.yaml` for every cluster, and Argo CD skips the file while it is missing. Creating it is enough. Check the list on the cluster:
+The last file is the one you change now. Every Application already names it: the ApplicationSet appends `values/clusters/<cluster>.yaml` for every cluster, and Argo CD skips the file while it is missing. For the hub it exists, because the launcher wrote it, so adding keys to it is enough. Check the list on the cluster:
 
 [source,bash,subs="attributes+"]
 ----
@@ -39,7 +36,7 @@ oc get applications.argoproj.io user-monitoring-demo-hub -n openshift-gitops \
 
 [source,text]
 ----
-["values.yaml","../../values.yaml","../../values/acm/demo-hub.yaml","../../values/clusters/demo-hub.yaml"]
+["values.yaml","../../values.yaml","../../values/clusters/demo-hub.yaml"]
 ----
 
 The paths are relative to `stack/user-monitoring/`, the chart's directory.
@@ -79,26 +76,36 @@ Two things matter here:
 ** `config-user-monitoring-<cluster>`, action `enforce`: sets `enableUserWorkload: true` in `cluster-monitoring-config` and writes `user-workload-monitoring-config` from your settings.
 ** `ready-user-monitoring-<cluster>`, action `inform`: reports NonCompliant until the UWM StatefulSets are ready. It waits for `config`.
 
-== Write the file and ship it
+== Add the settings and ship them
 
 The same rhythm as every change in this lab: branch, edit, commit, `ship`.
+
+The file already holds the launcher's guard and your settings from module 03, so you append to it instead of rewriting it. `stack:` is its only top-level key, so the new block is indented two spaces and lands under it:
 
 [source,bash,subs="attributes+"]
 ----
 cd ~/fleet
 git switch -c user-monitoring
-mkdir -p values/clusters
-cat > values/clusters/{hub}.yaml <<'EOF'
+cat >> values/clusters/{hub}.yaml <<'EOF'
 include::example$05/values/clusters/demo-hub.yaml[]
 EOF
+git diff
 ----
 
-The result:
-
-.values/clusters/{hub}.yaml
-[source,yaml,subs="attributes+"]
+[source,text]
 ----
-include::example$05/values/clusters/demo-hub.yaml[]
+...
+@@ -18,3 +18,10 @@ stack:
+         enabled: false
+       link:
+         enabled: false
++  userMonitoring:
++    enabled: true
++    config:
++      prometheus:
++        storage: 10Gi
++      thanosRuler:
++        storage: 5Gi
 ----
 
 You only write the keys you change. `retention` and every other setting keep the element's defaults, because maps merge key by key across files.
@@ -120,7 +127,7 @@ merged PR #...: feat: turn on user workload monitoring on demo-hub (...)
 
 The validator rendered the change for the hub and checked the result before anything left your workstation. `validated=6` was 0 at your last change, because then every element rendered nothing.
 
-WARNING: The file name must be exactly `{hub}.yaml`. Argo CD skips a misnamed file without an error, and the validator only warns about it (POLICY052), so `ship` merges it and nothing happens on the cluster. If nothing arrives, check the name first.
+WARNING: The file name must be exactly `{hub}.yaml`. With a typo in it, `cat >>` creates a new file in `values/clusters/`, Argo CD skips it without an error, and the validator only warns about it (POLICY052), so `ship` merges it and nothing happens on the cluster. If nothing arrives, check the name first.
 
 == Watch it arrive
 
@@ -172,8 +179,8 @@ The same data is in the console. Open the link:{openshift_console_url}[OpenShift
 .While you wait: what happened between the merge and these Policies
 ====
 . The ApplicationSet did nothing. The fleet file did not change, so the Application's spec did not change either.
-. The Application `user-monitoring-demo-hub` saw a new commit on `main` and rendered `stack/user-monitoring` again, this time with your file at the end of the list.
-. The element's converters turned your 9 lines into two Policies, each holding a ConfigurationPolicy, plus one Placement and one PlacementBinding named `user-monitoring-demo-hub`. Argo CD applied them to `pstack`. See the Policy exactly as Git produced it:
+. The Application `user-monitoring-demo-hub` saw a new commit on `main` and rendered `stack/user-monitoring` again, this time with your `userMonitoring` keys in the last file of the list.
+. The element's converters turned your 7 lines into two Policies, each holding a ConfigurationPolicy, plus one Placement and one PlacementBinding named `user-monitoring-demo-hub`. Argo CD applied them to `pstack`. See the Policy exactly as Git produced it:
 +
 [source,bash,subs="attributes+"]
 ----
@@ -334,10 +341,10 @@ Only the hub. `values/clusters/{hub}.yaml` is read by the hub and nothing else. 
 |===
 |File |Lines |What it caused
 
-|`values/clusters/{hub}.yaml` (new)
-|9
+|`values/clusters/{hub}.yaml`
+|+7
 |Argo CD rendered 2 Policies, a Placement and a PlacementBinding in `pstack`. ACM copied the Policies to `local-cluster` and wrote 2 ConfigMaps. OpenShift started Prometheus and Thanos Ruler on 10Gi and 5Gi volumes. A second Policy reported when they were ready.
 |===
 
-You typed one file and one `ship`. You did not run `oc apply`, click through a console form or install anything on the cluster. The enforced Policy reverted your hand edit to `cluster-monitoring-config`, with no change in Git.
+You typed 7 lines and one `ship`. You did not run `oc apply`, click through a console form or install anything on the cluster. The enforced Policy reverted your hand edit to `cluster-monitoring-config`, with no change in Git.
 ****

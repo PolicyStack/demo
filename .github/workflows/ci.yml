@@ -52,7 +52,7 @@ jobs:
           --log-failure-level=warn site.yml
 
   # Replays the learner's path: the install.md workstation steps, the bootstrap render, then every
-  # example file in module order. Each module is committed on a branch lab-<n>, validated with
+  # example in module order: its edit.sh first, then its files. Each module is committed on a branch lab-<n>, validated with
   # `mise run validate` against main and then fast-forwarded into main, as `ship` does in the lab, so
   # the rules that compare a PR with its base (POLICY053, POLICY055) see each module's change.
   lab-path:
@@ -75,24 +75,24 @@ jobs:
           shopt -s globstar nullglob
           attr() { yq ".asciidoc.attributes.$1" content/antora.yml; }
           V=${PS_VERSION:-$(attr ps_start_version)}
+          PS_REPO=$(attr ps_repo)
           HUB=$(attr hub)
           GIT_REPO=$(attr git_repo)
           ex=$PWD/content/modules/ROOT/examples
           git config --global user.name "PolicyStack CI"
           git config --global user.email ci@example.com
 
-          git clone --depth 1 --filter=blob:none --sparse --branch "$V" \
-            https://github.com/PolicyStack/PolicyStack.git "$RUNNER_TEMP/policystack"
-          git -C "$RUNNER_TEMP/policystack" sparse-checkout set tools/policystack
-          cd "$RUNNER_TEMP/policystack" && mise trust && mise install
           # Module 02: the learner answers the hub prompt with {hub}.
-          mise run ps -- install --to "$V" --elements user-monitoring --hub "$HUB" "$RUNNER_TEMP/fleet"
+          mise x uv@0.13 -- uvx --python 3.14 \
+            --from "git+$PS_REPO@$V#subdirectory=tools/policystack" \
+            policystack install --to "$V" --elements user-monitoring --hub "$HUB" "$RUNNER_TEMP/fleet"
           cd "$RUNNER_TEMP/fleet" && mise trust && mise install
-          mise x -- shellcheck --shell=bash "$ex/02/ship.bash"
+          shellcheck --shell=bash "$ex/02/ship.bash"
 
           # Module 03's bootstrap: the pointer must read the hub file the first commit put on main, and
           # install/ must render the 10 objects the guide counts.
           git cat-file -e "main:fleet/hubs/$HUB.yaml"
+          git cat-file -e "main:values/clusters/$HUB.yaml"
           chart() {
             mise x -- helm template policystack ./install \
               --set-string hubName="$HUB" --set-string gitRepo="$GIT_REPO" "$@"
@@ -115,6 +115,7 @@ jobs:
             echo "::group::examples/$n"
             git switch -q -c "lab-$n"
             [ "$n" != 07 ] || mise run ps -- add pipelines compliance
+            [ ! -f "$d/edit.sh" ] || bash -euo pipefail "$d/edit.sh"
             for src in "$d"**/*.yaml; do
               f=${src#"$d"}
               mkdir -p "$(dirname "$f")"
@@ -124,6 +125,21 @@ jobs:
             git add -A
             git diff --cached --quiet || git commit -qm "lab: examples/$n"
             mise run validate
+            # Every module keeps the launcher's guard: PolicyStack never reconciles its own Argo CD.
+            yq -e '.stack.gitops.policies.instance.enabled == false and .stack.gitops.policies.link.enabled == false' \
+              "values/clusters/$HUB.yaml" > /dev/null
+            # The handover's two lines survive module 14's edit.
+            case $n in 12 | 14) yq -e '.stack.acm.enabled and .stack.gitops.enabled' "values/clusters/$HUB.yaml" > /dev/null ;; esac
+            if [ "$n" = 03 ]; then
+              # Module 03 only adds lines to the file the launcher wrote: a deleted line means the
+              # launcher's text changed, and examples/03 must copy it again.
+              [ "$(git diff --numstat main -- "values/clusters/$HUB.yaml" | cut -f2)" = 0 ]
+              # The operators chart reuses RHDP's OperatorGroup and runs ACM with single replicas.
+              [ "$(mise x -- helm template install/operators -f stack/acm/values.yaml -f stack/gitops/values.yaml \
+                -f "values/clusters/$HUB.yaml" | yq -N 'select(.kind == "OperatorGroup" or .kind == "MultiClusterHub")
+                | .metadata.name + "/" + (.spec.availabilityConfig // "")' | sort | xargs)" \
+                = "multiclusterhub/Basic open-cluster-management/ openshift-gitops-operator-og/" ]
+            fi
             git switch -q main && git merge -q --ff-only "lab-$n"
             echo "::endgroup::"
           done

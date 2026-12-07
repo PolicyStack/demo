@@ -45,7 +45,7 @@ git config --global user.email lab-user@example.com
 
 == Step 2: mise
 
-PolicyStack does not ask you to install Python, Go, Helm or linters by hand. Each release has a `mise.toml` that pins them, and mise installs exactly those versions: uv and Python for the launcher, Go and Helm for `mise run validate` and the install chart, and the linters CI runs. You get the same tools CI uses, and moving to a new release moves the tools with it.
+PolicyStack does not ask you to install Python, Helm, the validator or linters by hand. Each release has a `mise.toml` that pins them, and mise installs exactly those versions: uv and Python for the launcher, Helm for the install chart, the validator binary for `mise run validate`, and prek and gitleaks for the lint checks CI runs. You get the same tools CI uses, and moving to a new release moves the tools with it.
 
 Install mise and activate it in your shell. These are install.md's commands, with `exec bash` replaced by `source ~/.bashrc` (see below):
 
