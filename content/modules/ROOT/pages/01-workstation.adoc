@@ -76,9 +76,32 @@ NOTE: The image's `~/.bashrc` already puts `~/.local/bin` on `PATH`, so the firs
 
 install.md downloads `oc` into `~/.local/bin`. Skip the download: the workstation image ships `oc` 4.20, and `oc` supports a cluster one minor version either side of its own.
 
-Log in with a token from the web console:
+The lab put your cluster's API URL and administrator account in the workstation's environment, so one command logs you in. No token to copy:
 
-. Open the link:{openshift_console_url}[OpenShift console,window=_blank] and log in with the cluster credentials from your lab order.
+[source,bash,subs="attributes+"]
+----
+oc login -u "$OPENSHIFT_ADMIN_USER" -p "$OPENSHIFT_ADMIN_PASSWORD" "${OPENSHIFT_API_URL:?is empty, log in with a token}"
+----
+
+[source,text]
+----
+Login successful.
+...
+----
+
+The same user name and password log you in to the link:{openshift_console_url}[OpenShift console,window=_blank]. To read them:
+
+[source,bash,subs="attributes+"]
+----
+echo "$OPENSHIFT_ADMIN_USER $OPENSHIFT_ADMIN_PASSWORD"
+----
+
+.If bash answers `OPENSHIFT_API_URL: is empty, log in with a token`
+[%collapsible]
+====
+Your order did not pass the administrator account to the lab, so the variables are empty. Log in with a token from the web console instead:
+
+. Open the link:{openshift_console_url}[OpenShift console,window=_blank] and log in with the cluster credentials from your lab order's details page in the Red Hat Demo Platform.
 . Open the user menu at the top right (your user name) and choose *Copy login command*. A new browser tab opens; log in again if it asks.
 . Choose *Display Token*.
 . Copy the command under *Log in with this token*. It looks like this:
@@ -88,6 +111,7 @@ Log in with a token from the web console:
 oc login --token=sha256~... --server=https://api....:6443
 ----
 . Paste it into the Workstation tab and press Enter.
+====
 
 If `oc` says the server uses a certificate signed by an unknown authority and asks whether to use insecure connections, answer `y`.
 
@@ -112,7 +136,7 @@ Kubernetes Version: ...
 
 install.md ends step 3 with `oc get managedclusters -l local-cluster=true`. Skip it for now. That command applies to a hub that already runs Red Hat Advanced Cluster Management (ACM), and this cluster has none yet. xref:03-install.adoc[Install ACM and PolicyStack] installs ACM, which creates `local-cluster`: the hub's record of itself as a managed cluster. From then on this cluster is your hub, `{hub}`.
 
-TIP: The login token usually expires after 24 hours. If `oc` later answers `Unauthorized`, repeat the *Copy login command* steps. Your files and tools stay where they are. See xref:troubleshooting.adoc[Troubleshooting].
+TIP: The login session usually expires after 24 hours. If `oc` later answers `Unauthorized`, run the same `oc login` command again. Your files and tools stay where they are. See xref:troubleshooting.adoc[Troubleshooting].
 
 .What you did
 ****

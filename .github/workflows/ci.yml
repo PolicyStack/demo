@@ -35,7 +35,9 @@ jobs:
           helm template deploy/bootstrap \
             --set gitops.repoURL=https://github.com/PolicyStack/demo.git \
             --set gitops.revision=main --set gitops.path=deploy/bootstrap \
-            --set deployer.domain=apps.example.com > "$RUNNER_TEMP/bootstrap.yaml"
+            --set deployer.domain=apps.example.com --set deployer.apiUrl=https://api.example.com:6443 \
+            --set openshift.adminUsername=admin --set openshift.adminPassword=secret > "$RUNNER_TEMP/bootstrap.yaml"
+          yq -e 'select(.kind == "Secret") | .metadata.name == "cluster-admin"' "$RUNNER_TEMP/bootstrap.yaml"
           kubeconform -strict -ignore-missing-schemas -summary "$RUNNER_TEMP/bootstrap.yaml" deploy/lab
 
   guide:
