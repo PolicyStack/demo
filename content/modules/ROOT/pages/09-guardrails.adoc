@@ -2,7 +2,7 @@
 
 Every change you shipped so far passed through `mise run validate` first: `ship` runs it and stops when it fails. This module shows what that check is for. You make four mistakes that Argo CD and ACM would accept without complaint, one at a time, and watch the validator reject each one before it leaves your workstation.
 
-The validator, `tools/validator` in your repository, is a Go program that renders every element for every fleet file the way Argo CD will, then checks your files and the rendered Policies against PolicyStack's link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/reference/rules.md[validator rules,window=_blank]. It never talks to a cluster. It exists because most PolicyStack mistakes are silent: Helm ignores a key nothing reads, and Argo CD skips a values file that does not exist. Neither reports an error, and the cluster ends up with configuration you did not mean.
+The validator is a Go program that renders every element for every fleet file the way Argo CD will, then checks your files and the rendered Policies against PolicyStack's link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/reference/rules.md[validator rules,window=_blank]. It never talks to a cluster. `mise install` downloaded it as a release binary in xref:02-repository.adoc[module 2], at the version `mise.toml` pins; `tools/validator` in your repository holds only its Makefile, README and CRDs. The validator exists because most PolicyStack mistakes are silent: Helm ignores a key nothing reads, and Argo CD skips a values file that does not exist. Neither reports an error, and the cluster ends up with configuration you did not mean.
 
 About 15 minutes. `aws-sno-1` keeps building in the background, and nothing in this module reaches Gitea or the hub.
 
@@ -25,7 +25,7 @@ ok: no findings
 ...
 ----
 
-The validator is already built from earlier modules, so each run takes a few seconds. After every mistake you will put the file back with `git checkout \-- .`, which discards uncommitted edits to tracked files.
+Each run takes a few seconds: the validator first runs each element's test cases (`stack/*/tests.yaml`), then renders the fleet. After every mistake you will put the file back with `git checkout \-- .`, which discards uncommitted edits to tracked files.
 
 == Mistake 1: a typo in a shared layer
 
@@ -160,14 +160,14 @@ git checkout -- .
 
 == See what a change renders
 
-A review also needs to show what a correct change will do. On GitHub, PolicyStack's Render Diff workflow comments the rendered difference on a PR. On your workstation, the validator's `preview` target renders one element for one fleet file and prints the result:
+A review also needs to show what a correct change will do. On GitHub, PolicyStack's Render Diff workflow comments the rendered difference on a PR. On your workstation, `mise run preview` renders one element for one fleet file and prints the result:
 
 [source,bash,subs="attributes+"]
 ----
-make -C tools/validator preview ELEMENT=pipelines CLUSTER={hub}
+mise run preview pipelines --cluster {hub}
 ----
 
-`ELEMENT` is the directory under `stack/`. `CLUSTER` is a fleet file's name without `.yaml`; `{hub}` means `fleet/hubs/{hub}.yaml`. The output, trimmed:
+The argument is the directory under `stack/`. `--cluster` takes a fleet file's name without `.yaml`; `{hub}` means `fleet/hubs/{hub}.yaml`. The output, trimmed:
 
 [source,text]
 ----
@@ -204,9 +204,9 @@ It writes two files to a new directory under `/tmp`, which it does not delete:
 * `pipelines.yaml` holds the Placement, PlacementBinding and Policies exactly as Argo CD will apply them to the hub. The `versions` entry is the pin you added in xref:07-operators.adoc[Add operators].
 * `pipelines.evaluated.yaml` holds the objects each ConfigurationPolicy would create on a cluster, with ACM's own templates resolved against an empty cluster.
 
-`preview` turns the element on for the run, so it also shows what an element would do before any layer enables it. Two differences from the real render: its Placement selects every cluster (`name` `Exists`) instead of only `{hub}`, and it runs only the render checks, so run `mise run validate` for the rest.
+`preview` turns the element on for the run, so it also shows what an element would do before any layer enables it. It runs only the render checks, so run `mise run validate` for the rest.
 
-TIP: `make -C tools/validator preview ELEMENT=compliance CLUSTER=aws-sno-1` shows the compliance Policies `aws-sno-1` will get when it arrives, with your waiver from xref:08-compliance.adoc[Compliance as code] already in the findings templates.
+TIP: `mise run preview compliance --cluster aws-sno-1` shows the compliance Policies `aws-sno-1` will get when it arrives, with your waiver from xref:08-compliance.adoc[Compliance as code] already in the findings templates.
 
 == Clean up
 
@@ -227,7 +227,7 @@ Deleted branch mistakes (was ...).
 
 `git status --short` prints nothing: your clone is back to what Gitea and the hub have.
 
-NOTE: On GitHub, the same validator runs in the `validate` job of the CI workflow on every PR, and `ci` is a required check in the repository's ruleset (link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md#protect-the-repository[Protect the repository,window=_blank]). A PR with any of these four mistakes fails with the same errors and cannot merge. Without a ruleset, a red PR still merges, so add one. In this lab, `ship` plays that role: it runs the validator before it pushes, and a red result stops it before anything reaches Gitea.
+NOTE: On GitHub, the same validator runs in the `validate` job of the CI workflow on every PR, and `ci` is a required check in the repository's ruleset (link:{ps_docs}/reference/ci/#required-checks[Required checks,window=_blank]). A PR with any of these four mistakes fails with the same errors and cannot merge. Without a ruleset, a red PR still merges, so add one. In this lab, `ship` plays that role: it runs the validator before it pushes, and a red result stops it before anything reaches Gitea.
 
 .What you did
 ****

@@ -223,14 +223,41 @@ oc delete tektonconfig --all
 +
 WARNING: This removes the Pipelines components from the hub, including everything in namespace `openshift-pipelines`. Red Hat's documentation also warns that the tasks and pipelines on the cluster are lost. Do it only on the hub, and only if you are done with Pipelines.
 
-. *Tell PolicyStack the operator must not exist.* `lab.yaml` keeps Pipelines off for the fleet. The hub's own layer is read last, so it can turn the element on again for the hub alone, this time with `complianceType: mustnothave`. This replaces the module 7 pin:
+. *Tell PolicyStack the operator must not exist.* `lab.yaml` keeps Pipelines off for the fleet. The hub's own layer is read last, so it can turn the element on again for the hub alone, this time with `complianceType: mustnothave`. This replaces the module 7 pin.
++
+Change only the `pipelines` block. The rest of `values/clusters/{hub}.yaml` must stay: the launcher's `gitops` guard, your module 03 operator settings, UWM from module 05 and the handover from module 12. Overwriting the file would drop them, and Argo CD would prune `config-user-monitoring-{hub}` and `ready-user-monitoring-{hub}` along with `hub-acm-{hub}`, `install-acm-{hub}` and `install-gitops-{hub}`, undoing UWM and the handover. The `pipelines` block has been last in the file since module 7, so the `sed` deletes from its first line to the end of the file, and `cat >>` appends the new block in its place:
 +
 [source,bash,subs="attributes+"]
 ----
 git switch -c uninstall-pipelines
-cat > values/clusters/{hub}.yaml <<'EOF'
+include::example$14/edit.sh[]
+cat >> values/clusters/{hub}.yaml <<'EOF'
 include::example$14/values/clusters/demo-hub.yaml[]
 EOF
+git diff
+----
++
+[source,text]
+----
+...
+@@ -28,7 +28,9 @@ stack:
+       thanosRuler:
+         storage: 5Gi
+   pipelines:
++    enabled: true  # on again for the hub only, to uninstall
+     operatorPolicies:
+       openshift-pipelines:
+-        versions:
+-          - openshift-pipelines-operator-rh.v...  # the CSV running now: oc get csv -n openshift-operators
++        complianceType: mustnothave
++        removalBehavior:
++          operatorGroups: Keep  # global-operators is shared by every operator in openshift-operators
+----
++
+Four lines in, two out, and nothing else in the file changed. Commit and ship:
++
+[source,bash,subs="attributes+"]
+----
 git add -A && git commit -m "feat: uninstall OpenShift Pipelines from {hub}"
 ship "feat: uninstall OpenShift Pipelines from {hub}"
 ----
@@ -307,7 +334,7 @@ The details, including which templates can be pruned and why POLICY033 rejects p
 | Six objects pruned from the hub (a Policy, a Placement and a PlacementBinding for each cluster) and two Policy copies removed by ACM. The operator kept running on both clusters.
 
 | `values/clusters/{hub}.yaml` (optional)
-| 5 replaced by 7
+| 5 replaced by 7 (+4, -2)
 | OpenShift Pipelines uninstalled from the hub by its own OperatorPolicy, and kept off.
 |===
 

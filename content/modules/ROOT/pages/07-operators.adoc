@@ -51,7 +51,7 @@ head -3 stack/pipelines/values.yaml
 [source,text,subs="attributes+"]
 ----
 ... feat: add compliance, pipelines ({ps_start_version})
- 21 files changed, 802 insertions(+)
+ 20 files changed, 1179 insertions(+)
 stack:
   pipelines:
     enabled: false
@@ -255,27 +255,24 @@ Append the pin to the hub's file. The heredoc is unquoted this time, so the shel
 cat >> values/clusters/{hub}.yaml <<EOF
 include::example$07/values/clusters/demo-hub.yaml[]
 EOF
-cat values/clusters/{hub}.yaml
+git diff
 ----
 
-.values/clusters/{hub}.yaml
-[source,yaml,subs="attributes+"]
+[source,text,subs="attributes+"]
 ----
-# The hub's own settings. Read last, without being listed in the fleet file.
-stack:
-  userMonitoring:
-    enabled: true
-    config:
-      prometheus:
-        storage: 10Gi
-      thanosRuler:
-        storage: 5Gi
-  pipelines:
-    operatorPolicies:
-      openshift-pipelines:
-        versions:
-          - openshift-pipelines-operator-rh.v...  # the CSV running now: oc get csv -n openshift-operators
+...
+@@ -25,3 +25,8 @@ stack:
+         storage: 10Gi
+       thanosRuler:
+         storage: 5Gi
++  pipelines:
++    operatorPolicies:
++      openshift-pipelines:
++        versions:
++          - openshift-pipelines-operator-rh.v...  # the CSV running now: oc get csv -n openshift-operators
 ----
+
+The `pipelines` block lands under `stack:` after the `userMonitoring` block from module 05. The rest of the file, the launcher's guard and your settings from module 03, is unchanged.
 
 `openshift-pipelines` is the key the element defines. A layer can change an operator the element declares but cannot add one, so a misspelt key fails the validator (POLICY032) before it reaches a cluster.
 
@@ -381,7 +378,7 @@ After the next sync, `install-pipelines-{hub}` is Compliant again.
 |===
 | File | Lines | Result
 
-| `stack/pipelines/`, `stack/compliance/` | 802, written by `ps add` | Two elements available to every cluster, both off
+| `stack/pipelines/`, `stack/compliance/` | 1179, written by `ps add` | Two elements available to every cluster, both off
 | `values/environments/lab.yaml` | +2 | OpenShift Pipelines installed on the hub, and on `aws-sno-1` as soon as it joins
 | `values/clusters/{hub}.yaml` | +5 | The hub's Pipelines operator upgrades only through a pull request
 |===
