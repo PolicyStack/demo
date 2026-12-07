@@ -30,7 +30,14 @@ If you are still on your branch, run `ship` again; if it stops with `no pull req
 error: You must be logged in to the server (Unauthorized)
 ----
 
-Your login token expired. Repeat the *Copy login command* steps from xref:01-workstation.adoc[Your workstation] and paste the new `oc login` line. Nothing else needs to be redone.
+Your login session expired. Log in again; nothing else needs to be redone:
+
+[source,bash]
+----
+oc login -u "$OPENSHIFT_ADMIN_USER" -p "$OPENSHIFT_ADMIN_PASSWORD" "$OPENSHIFT_API_URL"
+----
+
+If you logged in with a token in xref:01-workstation.adoc[Your workstation], repeat the *Copy login command* steps and paste the new `oc login` line instead.
 
 [[validator-404]]
 === `mise install` fails with a 404 for `policystack-validator`

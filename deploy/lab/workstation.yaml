@@ -42,7 +42,8 @@ spec:
       labels:
         app: workstation
     spec:
-      # Nothing here is privileged until the learner runs oc login.
+      # The pod has no service account token. Secret cluster-admin (deploy/bootstrap, when the order
+      # injects it) puts the order's cluster administrator in the environment for module 1's oc login.
       automountServiceAccountToken: false
       initContainers:
         # The terminal image has no make, which mise run validate needs. make links only libc.
@@ -60,6 +61,10 @@ spec:
               value: /opt/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
             - name: RUNCOMMAND
               value: tmux -f /opt/lab/tmux.conf new-session -A -s lab
+          envFrom:
+            - secretRef:
+                name: cluster-admin
+                optional: true
           ports:
             - containerPort: 7681
           readinessProbe:
