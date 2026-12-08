@@ -26,11 +26,11 @@ RHDP's `field-content` Application renders `deploy/bootstrap`, which creates onl
 | Object | Why |
 |---|---|
 | Namespace, CatalogSource, OperatorGroup and Subscription `gitea-operator` | The Gitea operator, as RHDP's `ocp4_workload_gitea_operator` installs it (catalog v2.1.0) |
-| Role and RoleBinding `argocd-gitea` in `gitea`, RoleBinding `argocd-admin` in `workstation` | Let the controller create the Gitea CR and the workstation. Nothing cluster-wide |
+| Role and RoleBinding `argocd-gitea` in `gitea`, RoleBinding `argocd-admin` in `workstation` | Let the controller create the Gitea CR, Gitea's Route and the workstation. Nothing cluster-wide |
 | Secret `cluster-admin` in `workstation` | The order's `deployer.apiUrl`, `openshift.adminUsername` and `openshift.adminPassword`, which the workstation reads as environment variables so module 1 logs in with one `oc login` command. Rendered only when the order passes the password; without it the learner copies a token from the console |
 | Application `policystack-lab` | Syncs `deploy/lab` with retries. The Gitea CRD exists only after OLM installs the operator, and `field-content` never retries |
 
-`deploy/lab` holds the Gitea instance (user `lab-user`, password in the CR status) and the workstation: RHDP's Showroom terminal image with `make` added, a 10Gi home, opened in Showroom's **Workstation** tab.
+`deploy/lab` holds the Gitea instance (user `lab-user`, password in the CR status), its Route without `X-Frame-Options` so Showroom's **Gitea** tab can frame it, and the workstation: RHDP's Showroom terminal image with `make` added, a 10Gi home, opened in Showroom's **Workstation** tab.
 
 The workstation's Route has no login of its own, the same as Showroom's built-in terminal. With Secret `cluster-admin` in its environment, anyone with the URL can read the cluster administrator's password from the moment the lab deploys, and has the learner's cluster-admin session once they run `oc login`, until the environment is retired. The password is already in the `field-content` Application's values and the order's provisioning log.
 

@@ -7,14 +7,13 @@ view_switcher:
   enabled: true
   default_mode: split
 
-# Gitea, Argo CD and the OpenShift console refuse to load inside a frame. `external: true` makes
-# their tabs open a new browser tab and leaves the Workstation tab in view.
+# Gitea's Route drops its X-Frame-Options header (deploy/lab/gitea.yaml), so it loads in a frame.
+# Argo CD and the OpenShift console refuse to: `external: true` opens them in a new browser tab.
 tabs:
   - name: Workstation
     url: 'https://workstation-workstation.${DOMAIN}'
   - name: Gitea
     url: 'https://gitea-gitea.${DOMAIN}'
-    external: true
   - name: Argo CD
     url: 'https://openshift-gitops-server-openshift-gitops.${DOMAIN}'
     external: true

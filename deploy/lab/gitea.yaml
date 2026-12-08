@@ -24,3 +24,27 @@ spec:
   giteaUserPasswordLength: 16
   giteaDisableRegistration: true
   giteaAllowCreateOrganization: false
+---
+# The operator's Route, as its route.yaml.j2 renders it, plus httpHeaders: Gitea sends
+# X-Frame-Options: SAMEORIGIN, and the router drops it so Showroom's Gitea tab can frame Gitea.
+# Wave 0 creates it before the Gitea CR. The operator merge-patches its own fields and keeps this one.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: gitea
+  namespace: gitea
+  labels:
+    app: gitea
+spec:
+  to:
+    kind: Service
+    name: gitea
+  tls:
+    insecureEdgeTerminationPolicy: Redirect
+    termination: edge
+  httpHeaders:
+    actions:
+      response:
+        - name: X-Frame-Options
+          action:
+            type: Delete
