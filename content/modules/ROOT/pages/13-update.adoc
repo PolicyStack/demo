@@ -1,6 +1,7 @@
 = Keep PolicyStack current
+include::partial$modules.adoc[]
 
-Every file the launcher wrote in module 2 came from one upstream release, {ps_start_version}. PolicyStack ships new
+Every file the launcher wrote in module {m-repository} came from one upstream release, {ps_start_version}. PolicyStack ships new
 releases as tags on GitHub. Nothing pulls them into your repository on its own: no bot, no scheduled job, no hosted
 service. When you decide to update, one command prepares the update on a branch, and it reaches your clusters through
 the same PR and merge as every other change in this lab.
@@ -74,17 +75,24 @@ You then review the commits and open a PR. Each part reaches the clusters on its
 
 | Elements, `lifecycle/`, `lib/`
 | Argo CD, from your repository at each fleet file's `revision`
-| Clusters on `revision: main` (both of yours since module 11): within minutes of the merge. Clusters pinned to a tag:
+ifdef::aws_access_key_id[]
+| Clusters on `revision: main` (both of yours since module {m-rollout}): within minutes of the merge. Clusters pinned to a tag:
 when you move the pin.
+endif::[]
+ifndef::aws_access_key_id[]
+| Clusters on `revision: main`, as your hub is: within minutes of the merge. Clusters pinned to a tag: when you move the
+pin.
+endif::[]
 
 | ACM and GitOps operators
-| The `acm` and `gitops` elements, since the handover in module 12
+| The `acm` and `gitops` elements, since the handover in module {m-handover}
 | Like any element
 
 | Install chart (`install/`)
 | Application `policystack` on the hub, from your repository at the hub file's `installRevision`, or at `main` without
 one
-| `fleet/hubs/{hub}.yaml` has no `installRevision`: within minutes of the merge, together with both clusters.
+ifdef::aws_access_key_id[| `fleet/hubs/{hub}.yaml` has no `installRevision`: within minutes of the merge, together with both clusters.]
+ifndef::aws_access_key_id[| `fleet/hubs/{hub}.yaml` has no `installRevision`: within minutes of the merge, together with the elements.]
 |===
 
 ifeval::["{ps_start_version}" == "{ps_version}"]
@@ -193,11 +201,13 @@ changed, the update pauses on a conflict and prints the three commands that fini
 
 == How install/ reaches the hub
 
-No Helm release is involved. The bootstrap command in module 3 applied one object, the ApplicationSet
+No Helm release is involved. The bootstrap command in module {m-install} applied one object, the ApplicationSet
 `policystack-install`. It reads `fleet/hubs/{hub}.yaml` and generates the Application `policystack`, which syncs
 `install/` from your repository at the hub file's `installRevision`, or at `main` without one. Your hub file has no
 `installRevision`, so a framework update that changes `install/` reaches the hub within minutes of the merge, at the
-same time as both clusters. Nothing is run by hand.
+ifdef::aws_access_key_id[same time as both clusters.]
+ifndef::aws_access_key_id[same time as the elements.]
+Nothing is run by hand.
 
 Check the Application and the commit it synced:
 
@@ -224,7 +234,9 @@ OutOfSync (requires pruning) until you delete it.
 
 NOTE: To roll `install/` out hub by hub, a hub file can pin `installRevision` to a tag of your repository. A pinned hub
 must also pin every cluster it renders, its own `revision` included, or POLICY052 fails every framework update PR. This
-lab has one hub and both clusters on `main`, so it leaves `installRevision` out. See
+lab has one hub
+ifdef::aws_access_key_id[and both clusters]
+on `main`, so it leaves `installRevision` out. See
 link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/upgrading.md#install-chart[Install chart,window=_blank]
 in the upgrading guide.
 endif::[]
@@ -328,9 +340,16 @@ changed unless an upgrade step rewrote one.
 git diff --stat main.. -- install/
 ----
 +
+ifdef::aws_access_key_id[]
 If it lists files, Application `policystack` applies them on the hub at the merge, together with the new framework for
 both clusters. There is nothing to run before you ship: your hub file has no `installRevision`, so the hub and both
 clusters move together.
+endif::[]
+ifndef::aws_access_key_id[]
+If it lists files, Application `policystack` applies them on the hub at the merge, together with the new framework for
+the elements. There is nothing to run before you ship: your hub file has no `installRevision`, so `install/` and the
+elements move together.
+endif::[]
 
 . Ship it. `ship` works on the update branch like on any other: it runs the validator again, pushes, opens the PR and
 merges it.
@@ -359,7 +378,7 @@ compliance. If the release notes say an element renamed a Policy, the old one is
 no history. Application `policystack` never prunes: if the release dropped an object from `install/`, `policystack`
 shows OutOfSync (requires pruning). Delete that object by hand once the release notes say nothing uses it.
 
-NOTE: Since module 12, the `acm` and `gitops` elements own the hub's operators. If the `acm` or `gitops` update changes
+NOTE: Since module {m-handover}, the `acm` and `gitops` elements own the hub's operators. If the `acm` or `gitops` update changes
 an operator channel, the hub's Subscription moves to it once the merge reaches the hub, like any other element change.
 
 TIP: In a real repository, give the framework its own PR: untick every element, merge the framework, then run
@@ -387,7 +406,10 @@ endif::[]
 ifeval::["{ps_start_version}" != "{ps_version}"]
 * Files you typed: none. `mise run update` wrote the commits; `ship` merged them.
 * The framework and every changed element moved from {ps_start_version} to {ps_version}, reviewed commit by commit,
-validated, and delivered to both clusters through one PR.
+validated, and delivered to
+ifdef::aws_access_key_id[both clusters]
+ifndef::aws_access_key_id[the hub]
+through one PR.
 endif::[]
 * Nothing reads upstream on its own. Your repository changes only when you run the update and merge it.
 ****

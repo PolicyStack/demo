@@ -1,4 +1,5 @@
 = Your workstation
+include::partial$modules.adoc[]
 
 Every PolicyStack change starts on a workstation: you edit files in your repository's clone, check them, and send them to Git. This module prepares the workstation the same way the installation guide prepares any Linux machine: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md#your-workstation[install.md, Your workstation,window=_blank], steps 1 to 3. You need three things:
 

@@ -1,6 +1,7 @@
 = Compliance as code
+include::partial$modules.adoc[]
 
-In this module you turn on a CIS scan for every lab cluster, read what it finds, and accept one finding with a waiver that lives in Git. You change one file twice: 8 lines in total.
+In this module you turn on a CIS scan in the shared lab layer, read what it finds, and accept one finding with a waiver that lives in Git. You change one file twice: 8 lines in total.
 
 == How the compliance element works
 
@@ -48,7 +49,7 @@ The element defaults to DISA STIG: three profiles, including node scans. The lab
 
 == Turn on the scan
 
-Every lab cluster reads `values/environments/lab.yaml`, so this is the one place to turn it on. Replace the file with this version, which keeps the pipelines lines from module 07 and adds the compliance block:
+Every cluster whose fleet file lists `values/environments/lab.yaml` gets what it holds, so this is the one place to turn it on. Replace the file with this version, which keeps the pipelines lines from module {m-operators} and adds the compliance block:
 
 [source,bash,subs="attributes+"]
 ----
@@ -62,7 +63,7 @@ git diff
 
 Three settings, each for a reason:
 
-* `enabled: true` turns the element on. `ps add` in module 07 only copied it into the repository.
+* `enabled: true` turns the element on. `ps add` in module {m-operators} only copied it into the repository.
 * `profiles` is a list, and a layer's list replaces the default whole. `[ocp4-cis]` drops the three STIG profiles.
 * `binding` names the ScanSettingBinding. Set it now, on first enable. Renaming it later writes a second binding and leaves the old one scanning.
 
@@ -70,8 +71,8 @@ Commit and ship:
 
 [source,bash,subs="attributes+"]
 ----
-git add -A && git commit -m "feat: run a CIS scan on every lab cluster"
-ship "feat: run a CIS scan on every lab cluster"
+git add -A && git commit -m "feat: run a CIS scan from the lab layer"
+ship "feat: run a CIS scan from the lab layer"
 ----
 
 [source,text]
@@ -79,10 +80,10 @@ ship "feat: run a CIS scan on every lab cluster"
 ...
 ok: no findings
 ...
-merged PR #...: feat: run a CIS scan on every lab cluster (...)
+merged PR #...: feat: run a CIS scan from the lab layer (...)
 ----
 
-The `compliance-demo-hub` Application already exists from module 07, rendering nothing. Argo CD picks up the merge within a few minutes. If you do not want to wait, ask Argo CD to refresh the Application now (an Argo CD mechanism, not a PolicyStack one):
+The `compliance-demo-hub` Application already exists from module {m-operators}, rendering nothing. Argo CD picks up the merge within a few minutes. If you do not want to wait, ask Argo CD to refresh the Application now (an Argo CD mechanism, not a PolicyStack one):
 
 [source,bash,subs="attributes+"]
 ----
@@ -157,7 +158,7 @@ Each severity template's message is the count, then the result names, in the for
 
 NOTE: `findings-scan-state` may show `failed to resolve the template ... one or more API resources are not installed on the API server`. ACM checked it before the Compliance Operator had registered its resource types. Nothing is wrong and there is nothing to fix. The template checks again every 10 minutes while it is NonCompliant, and the message then clears on its own. Wait up to 10 minutes and run the command again.
 
-The same view is in the console: open link:{openshift_console_url}[the OpenShift console,window=_blank], go to Governance as in module 05, and open `findings-compliance-demo-hub`.
+The same view is in the console: open link:{openshift_console_url}[the OpenShift console,window=_blank], go to Governance as in module {m-first-config}, and open `findings-compliance-demo-hub`.
 
 NOTE: ACM caps a message at 4096 bytes and ends a longer one with `...[truncated]`. The count stays right. The raw results are always on the cluster.
 
@@ -216,6 +217,7 @@ sed -i '/waivers:/{n;s/^        /&ocp4-cis-/}' values/environments/lab.yaml
 mise run validate
 ----
 
+ifdef::aws_access_key_id[]
 The validator prints one error for each cluster that reads the layer, `aws-sno-1` and then `demo-hub`, with your rule's name if you waived a different one:
 
 [source,text]
@@ -226,6 +228,17 @@ error RENDER000 [compliance/demo-hub] Error: execution error at (compliance/temp
 ...
 2 error(s), 0 warning(s)
 ----
+endif::[]
+ifndef::aws_access_key_id[]
+The validator prints one error for each cluster that reads the layer, here only `demo-hub`, with your rule's name if you waived a different one:
+
+[source,text]
+----
+error RENDER000 [compliance/demo-hub] Error: execution error at (compliance/templates/policy.yaml:1:4): stack.compliance.config.waivers.ocp4-cis-api-server-encryption-provider-cipher is a result name: use its compliance.openshift.io/rule annotation
+...
+1 error(s), 0 warning(s)
+----
+endif::[]
 
 Put the rule name back before you continue:
 
@@ -289,9 +302,11 @@ A few limits, so nothing surprises you later:
 * Waivers do not expire. If a waived rule passes and later fails again, nothing new is raised; only its entry in the `findings-waived` message changes. For MANUAL results, which the operator cannot check, the element has expiring reviews instead (`config.reviews`, reported by the `findings-manual` template, off by default); a review never clears a FAIL. See link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/elements/compliance.md#manual-checks[Manual checks,window=_blank].
 * To waive on some clusters only, put the waiver in their own layer, for example `values/clusters/<cluster>.yaml`.
 
+ifdef::aws_access_key_id[]
 == The new cluster gets all of it
 
 `aws-sno-1` reads `values/environments/lab.yaml` too. When it joins the hub, it gets `install-compliance-aws-sno-1`, `scan-compliance-aws-sno-1` and `findings-compliance-aws-sno-1` with the same profile and the same waiver. You do not touch it. You check it in xref:10-new-cluster.adoc[Meet your new cluster].
+endif::[]
 
 [sidebar]
 .What you did
@@ -302,11 +317,12 @@ A few limits, so nothing surprises you later:
 
 |`values/environments/lab.yaml`
 |+6
-|The Compliance Operator installed on the hub, a CIS scan ran, and three Policies report the results in Governance. `aws-sno-1` gets the same on arrival.
+ifdef::aws_access_key_id[|The Compliance Operator installed on the hub, a CIS scan ran, and three Policies report the results in Governance. `aws-sno-1` gets the same on arrival.]
+ifndef::aws_access_key_id[|The Compliance Operator installed on the hub, a CIS scan ran, and three Policies report the results in Governance.]
 
 |`values/environments/lab.yaml`
 |+2
-|One accepted finding, moved out of the findings count on every lab cluster, with the reason in Git.
+|One accepted finding, moved out of the findings count on every cluster that reads the layer, with the reason in Git.
 |===
 
 Two PRs, 8 lines, one file. No scan was started by hand, nothing was clicked to accept a risk, and the approval record is `git log`.

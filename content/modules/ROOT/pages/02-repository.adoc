@@ -1,4 +1,5 @@
 = Create your repository
+include::partial$modules.adoc[]
 
 PolicyStack has no server and no database. Everything it applies to a cluster comes from one Git repository that you own: the framework, the elements, your settings and one file per cluster. Argo CD on the hub reads that repository and nothing else.
 
@@ -84,7 +85,7 @@ The launcher asks four questions. Arrow keys move, Space ticks, Enter confirms:
 | Upstream's sample layers. Tick nothing and press Enter. You write your own in the next modules.
 
 | `Hub name (hubName), for fleet/hubs/<hub>.yaml; empty: none`
-| Type `{hub}` and press Enter. The launcher checks it as you type: a lowercase DNS label of at most 30 characters. It writes the hub's two files into the first commit: `fleet/hubs/{hub}.yaml`, the hub's fleet file, and `values/clusters/{hub}.yaml`, the hub's own values. Do not leave it empty: the bootstrap command in module 3 reads the fleet file from `main` and creates nothing without it.
+| Type `{hub}` and press Enter. The launcher checks it as you type: a lowercase DNS label of at most 30 characters. It writes the hub's two files into the first commit: `fleet/hubs/{hub}.yaml`, the hub's fleet file, and `values/clusters/{hub}.yaml`, the hub's own values. Do not leave it empty: the bootstrap command in module {m-install} reads the fleet file from `main` and creates nothing without it.
 |===
 
 [IMPORTANT]
@@ -125,7 +126,10 @@ Next:
   7. once it works, protect the repository: {ps_docs}/start/install/#protect-the-repository
 ----
 
-`Next` is the rest of the installation guide, in order. This module does steps 1 and 2. Module 3 does steps 3 to 5, with `{git_repo}` as the repository URL. Module 6 builds a cluster in place of step 6. Step 7 has no Gitea equivalent; the note at the end of this page says what that costs.
+`Next` is the rest of the installation guide, in order. This module does steps 1 and 2. Module {m-install} does steps 3 to 5, with `{git_repo}` as the repository URL.
+ifdef::aws_access_key_id[Module {m-build} builds a cluster in place of step 6.]
+ifndef::aws_access_key_id[The lab skips step 6: every module configures the hub itself.]
+Step 7 has no Gitea equivalent; the note at the end of this page says what that costs.
 
 TIP: If anything fails, or you press Ctrl-C, the launcher removes `~/fleet` and you can run it again.
 
@@ -144,7 +148,7 @@ TIP: If `mise install` fails with a 404 for `policystack-validator`, the release
 
 Reload the `fleet` repository in link:{gitea_url}[Gitea,window=_blank]: it now holds one commit, `chore: PolicyStack {ps_start_version}`.
 
-That push also put the hub's two files on `main`. The bootstrap command in module 3 reads the hub's fleet file from there, which is why the files go in before the push.
+That push also put the hub's two files on `main`. The bootstrap command in module {m-install} reads the hub's fleet file from there, which is why the files go in before the push.
 
 == What is in it
 
@@ -186,7 +190,7 @@ _src_path: https://github.com/PolicyStack/PolicyStack.git
 element: ''
 ----
 
-The hub's fleet file holds only `revision: main`: the hub reads `main`. Its values file is the hub's own layer, read after every other one. The launcher's version turns off two `gitops` policies, `instance` and `link`, so PolicyStack never manages the Argo CD instance that delivers it. They change nothing while `gitops` is off; module 12 turns it on.
+The hub's fleet file holds only `revision: main`: the hub reads `main`. Its values file is the hub's own layer, read after every other one. The launcher's version turns off two `gitops` policies, `instance` and `link`, so PolicyStack never manages the Argo CD instance that delivers it. They change nothing while `gitops` is off; module {m-handover} turns it on.
 
 Every path has one owner. The framework is upstream's code; you never edit it. Elements are upstream's until you change them. Everything under `fleet/` and `values/` is yours. Each holds only the hub file the launcher wrote. You add to both in the next modules.
 

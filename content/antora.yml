@@ -5,7 +5,9 @@ nav:
   - modules/ROOT/nav.adoc
 
 # Showroom overrides openshift_* and guid with the order's values. Everything else is set here, and
-# an attribute that uses another must come after it.
+# an attribute that uses another must come after it. The aws_* attributes come only from an order
+# with the AWS open environment and switch on the second-cluster modules: never default them here
+# (partials/modules.adoc).
 asciidoc:
   attributes:
     experimental: true

@@ -1,5 +1,10 @@
 = Meet your new cluster
+include::partial$modules.adoc[]
 
+ifndef::aws_access_key_id[]
+This page is not part of your lab. Continue with xref:12-handover.adoc[Hand ACM and GitOps to PolicyStack].
+endif::[]
+ifdef::aws_access_key_id[]
 In xref:06-build-a-cluster.adoc[Build a cluster] you merged one PR, and the hub started building `aws-sno-1` on AWS. Since then you added Pipelines and a CIS scan to `values/environments/lab.yaml` and waived a rule. You never mentioned `aws-sno-1` in any of those changes.
 
 This module checks what the hub did with them: the cluster is built, it joined ACM, and it already runs everything `lab.yaml` asks for. You change nothing here; you only look.
@@ -30,9 +35,9 @@ The Policy reads `Compliant`, and the ClusterDeployment's `PROVISIONSTATUS` colu
 
 [IMPORTANT]
 ====
-Counted from your `ship` in module 06, a build normally takes about 70 minutes before this module has anything to show: up to 6 minutes until `lifecycle-aws-sno-1` appears, about 45 minutes of Hive install, then 10 to 15 minutes of import and Day-2 configuration. Module 06's table has the stages.
+Counted from your `ship` in module {m-build}, a build normally takes about 70 minutes before this module has anything to show: up to 6 minutes until `lifecycle-aws-sno-1` appears, about 45 minutes of Hive install, then 10 to 15 minutes of import and Day-2 configuration. Module {m-build}'s table has the stages.
 
-If the Policy is still NonCompliant, the build is still running or it failed. To see how far it has got, read each step's last message, as in module 06:
+If the Policy is still NonCompliant, the build is still running or it failed. To see how far it has got, read each step's last message, as in module {m-build}:
 
 [source,bash,subs="attributes+"]
 ----
@@ -40,9 +45,9 @@ oc get policies.policy.open-cluster-management.io -n local-cluster pstack.presen
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}\{end}'
 ----
 
-`present-ready-aws-sno-1` with `Waiting for ...` means Hive is still installing. Only modules 11, 14 and 15 need `aws-sno-1`. While it finishes, do xref:12-handover.adoc[Hand ACM and GitOps to PolicyStack] and xref:13-update.adoc[Keep PolicyStack current], then come back to this module and xref:11-change-control.adoc[Roll out a change safely], and continue with module 14.
+`present-ready-aws-sno-1` with `Waiting for ...` means Hive is still installing. Only modules {m-rollout}, {m-removal} and {m-destroy} need `aws-sno-1`. While it finishes, do xref:12-handover.adoc[Hand ACM and GitOps to PolicyStack] and xref:13-update.adoc[Keep PolicyStack current], then come back to this module and xref:11-change-control.adoc[Roll out a change safely], and continue with module {m-removal}.
 
-A ClusterDeployment condition `ProvisionStopped` means the install failed and will not retry. The fix is to destroy the cluster and build it again under the same name: about 20 minutes for the destroy plus about an hour for the rebuild, roughly 80 minutes in all. Your AWS order must still be active for both, because Hive needs its keys to clean up AWS as well as to build. The steps are in xref:troubleshooting.adoc[Troubleshooting].
+A ClusterDeployment condition `ProvisionStopped` means the install failed and will not retry. The fix is to destroy the cluster and build it again under the same name: about 20 minutes for the destroy plus about an hour for the rebuild, roughly 80 minutes in all. Your lab order must still be active for both, because Hive needs its keys to clean up AWS as well as to build. The steps are in xref:troubleshooting.adoc[Troubleshooting].
 ====
 
 == The cluster joined ACM
@@ -56,7 +61,7 @@ Look for three things:
 
 * `JOINED` and `AVAILABLE` are both `True`: ACM's agent on `aws-sno-1` reports to the hub.
 * `CLUSTERID` holds a value: the Day-2 ApplicationSet now selects the cluster.
-* `OPENSHIFTVERSION` is the `version` from your fleet file, the version you read from the hub in module 06.
+* `OPENSHIFTVERSION` is the `version` from your fleet file, the version you read from the hub in module {m-build}.
 
 In the link:{openshift_console_url}[OpenShift console,window=_blank], ACM's cluster list (Infrastructure > Clusters) shows `aws-sno-1` beside `local-cluster`, the hub.
 
@@ -113,11 +118,11 @@ Each one traces back to a line you already wrote:
 | Policy | Comes from | Does
 
 | `install-pipelines-aws-sno-1`
-| `pipelines.enabled: true` in `lab.yaml` (module 07)
+| `pipelines.enabled: true` in `lab.yaml` (module {m-operators})
 | Installs OpenShift Pipelines through an OperatorPolicy.
 
 | `install-compliance-aws-sno-1`, `scan-compliance-aws-sno-1`
-| `compliance` in `lab.yaml` (module 08)
+| `compliance` in `lab.yaml` (module {m-compliance})
 | Installs the Compliance Operator and binds the `ocp4-cis` scan.
 
 | `findings-compliance-aws-sno-1`
@@ -135,9 +140,9 @@ Each one traces back to a line you already wrote:
 
 Expect the two `install` Policies to turn Compliant a few minutes after the cluster joins. `findings-compliance-aws-sno-1` shows Pending until the scan is bound, then NonCompliant until the first scan finishes and for as long as the scan reports findings. That is the honest state of a fresh cluster, as it was for the hub.
 
-Two things the hub has are missing here, on purpose. `user-monitoring` and the Pipelines version pin from module 07 live in `values/clusters/demo-hub.yaml`, which only the hub reads. Where you write a setting decides who gets it: `lab.yaml` reaches every lab cluster, `values/clusters/<cluster>.yaml` reaches one.
+Two things the hub has are missing here, on purpose. `user-monitoring` and the Pipelines version pin from module {m-operators} live in `values/clusters/demo-hub.yaml`, which only the hub reads. Where you write a setting decides who gets it: `lab.yaml` reaches every lab cluster, `values/clusters/<cluster>.yaml` reaches one.
 
-The waiver you approved in module 08 is a rule name in `lab.yaml`, so it covers this cluster's results too, with no change for `aws-sno-1`. Once the first scan here has finished, read the findings templates:
+The waiver you approved in module {m-compliance} is a rule name in `lab.yaml`, so it covers this cluster's results too, with no change for `aws-sno-1`. Once the first scan here has finished, read the findings templates:
 
 [source,bash,subs="attributes+"]
 ----
@@ -162,7 +167,7 @@ The first command prints a URL ending in your AWS sandbox domain. The second pri
 On `aws-sno-1`, look for:
 
 * Operators > Installed Operators lists Red Hat OpenShift Pipelines and the Compliance Operator.
-* The navigation has a Pipelines section, the same one the hub got in module 07.
+* The navigation has a Pipelines section, the same one the hub got in module {m-operators}.
 
 Nobody installed either operator on this cluster. ACM's agent on `aws-sno-1` applied the Policies the hub rendered from `lab.yaml`.
 
@@ -179,13 +184,13 @@ oc --kubeconfig ~/aws-sno-1.kubeconfig get csv -n openshift-operators
 oc --kubeconfig ~/aws-sno-1.kubeconfig get csv -n openshift-compliance
 ----
 
-Both CSVs show `PHASE` `Succeeded`. The file stops working when you destroy the cluster in module 15.
+Both CSVs show `PHASE` `Succeeded`. The file stops working when you destroy the cluster in module {m-destroy}.
 ====
 
 .Where your AWS keys went (optional)
 [%collapsible]
 ====
-Your AWS keys and pull secret are in the Secret `hive-credentials/aws` you created by hand in module 06, never in Git. The `present-credentials-aws-sno-1` step of the lifecycle Policy copied them into per-cluster Secrets that Hive reads, using an ACM template function that reads a Secret when the Policy is evaluated on the hub:
+Your AWS keys and pull secret are in the Secret `hive-credentials/aws` you created by hand in module {m-build}, never in Git. The `present-credentials-aws-sno-1` step of the lifecycle Policy copied them into per-cluster Secrets that Hive reads, using an ACM template function that reads a Secret when the Policy is evaluated on the hub:
 
 [source,bash,subs="attributes+"]
 ----
@@ -197,7 +202,7 @@ The list includes `aws-sno-1-creds`, `aws-sno-1-pull-secret` and `aws-sno-1-inst
 
 .What you did
 ****
-In module 06 you wrote two files for this cluster and merged them in one PR:
+In module {m-build} you wrote two files for this cluster and merged them in one PR:
 
 [cols="2,1,3",options="header"]
 |===
@@ -212,7 +217,7 @@ In module 06 you wrote two files for this cluster and merged them in one PR:
 | How the lab builds on AWS: credential, region, one m6i.2xlarge node in one zone.
 |===
 
-Plus one Secret with your AWS keys, created with `oc`. `values/environments/lab.yaml`, the 12-line layer you created in module 06 and filled for both clusters in modules 07 and 08, supplied the rest.
+Plus one Secret with your AWS keys, created with `oc`. `values/environments/lab.yaml`, the 12-line layer you created in module {m-build} and filled for both clusters in modules {m-operators} and {m-compliance}, supplied the rest.
 
 In this module you typed no change at all. From those 37 lines and the shared 12-line layer, the hub `{hub}`:
 
@@ -222,3 +227,4 @@ In this module you typed no change at all. From those 37 lines and the shared 12
 
 Nothing new runs on the hub for this. Hive, ACM and Argo CD are the components that were already there.
 ****
+endif::[]

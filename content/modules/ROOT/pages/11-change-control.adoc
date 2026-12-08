@@ -1,5 +1,11 @@
 = Roll out a change safely
+include::partial$modules.adoc[]
 
+ifndef::aws_access_key_id[]
+This page is not part of your lab. Continue with xref:12-handover.adoc[Hand ACM and GitOps to PolicyStack].
+endif::[]
+
+ifdef::aws_access_key_id[]
 Until now every merge reached both clusters within minutes, because both fleet files say `revision: main`. That suits a lab. In production you want a change to land on one cluster, prove itself there, and only then move on, with a record of each step. PolicyStack does this with one key you have already written: `revision`.
 
 In this module you freeze `aws-sno-1` on a tag, ship a change that only the hub takes, promote it to `aws-sno-1`, roll it back, and finally put `aws-sno-1` back on `main`. Each step is a one-line edit of a fleet file.
@@ -80,7 +86,7 @@ waivers
 aws-sno-1: "api-server-encryption-provider-cipher"
 ----
 
-These are the root Policies in `pstack`, exactly as Argo CD rendered them from Git. If you waived a different rule in module 08, you see that name instead. The function lives only in this shell; if you open a new one, define it again.
+These are the root Policies in `pstack`, exactly as Argo CD rendered them from Git. If you waived a different rule in module {m-compliance}, you see that name instead. The function lives only in this shell; if you open a new one, define it again.
 
 == Tag the current state
 
@@ -203,7 +209,7 @@ Every Application of the cluster follows the pin, `lifecycle-aws-sno-1` too, so 
 
 == Change main
 
-Add a second waiver to the layer both clusters read. It waives a different finding: `audit-log-forwarding-enabled`, the CIS check that the API server's audit logs are forwarded off the cluster. Nothing in this lab forwards them, so it fails on both clusters. First check the result on the hub, as in module 08:
+Add a second waiver to the layer both clusters read. It waives a different finding: `audit-log-forwarding-enabled`, the CIS check that the API server's audit logs are forwarded off the cluster. Nothing in this lab forwards them, so it fails on both clusters. First check the result on the hub, as in module {m-compliance}:
 
 [source,bash,subs="attributes+"]
 ----
@@ -216,11 +222,11 @@ NAME                                    STATUS   SEVERITY
 ocp4-cis-audit-log-forwarding-enabled   FAIL     medium
 ----
 
-It is in the module 08 list of failed results, with severity `medium`.
+It is in the module {m-compliance} list of failed results, with severity `medium`.
 
-IMPORTANT: If the result shows `PASS` or does not exist, the waiver below still demonstrates the rollout, because the list in the Policy changes either way, but it waives nothing. To waive a real finding instead, pick another `FAIL` result from your module 08 list, read its rule name with the `compliance.openshift.io/rule` annotation command from that module, and put it in place of `audit-log-forwarding-enabled` in the command below.
+IMPORTANT: If the result shows `PASS` or does not exist, the waiver below still demonstrates the rollout, because the list in the Policy changes either way, but it waives nothing. To waive a real finding instead, pick another `FAIL` result from your module {m-compliance} list, read its rule name with the `compliance.openshift.io/rule` annotation command from that module, and put it in place of `audit-log-forwarding-enabled` in the command below.
 
-The command adds one line under `waivers:` and leaves your module 08 waiver as it is, whichever rule you chose there:
+The command adds one line under `waivers:` and leaves your module {m-compliance} waiver as it is, whichever rule you chose there:
 
 [source,bash,subs="attributes+"]
 ----
@@ -353,7 +359,7 @@ oc get policies.policy.open-cluster-management.io pstack.findings-compliance-aws
   -o jsonpath='{.status.details[?(@.templateMeta.name=="findings-waived")].history[0].message}{"\n"}'
 ----
 
-The message lists every result of each waived rule with its current status, in the form `N waived: <result>=<status>, ...`, as in module 08. The new rule's result appears once the template re-evaluates. A waiver needs no rescan.
+The message lists every result of each waived rule with its current status, in the form `N waived: <result>=<status>, ...`, as in module {m-compliance}. The new rule's result appears once the template re-evaluates. A waiver needs no rescan.
 ====
 
 == Roll back
@@ -447,3 +453,4 @@ Five PRs, five changed lines, two tags. Staging, promotion and rollback each too
 ****
 
 Read more: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/rollout.md[Rolling out changes,window=_blank] (dry runs, disabling and removing elements, pausing removals).
+endif::[]

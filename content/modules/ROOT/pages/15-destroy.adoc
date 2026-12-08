@@ -1,8 +1,14 @@
 = Destroy the cluster
+include::partial$modules.adoc[]
 
-In module 06 one fleet file made the hub build `aws-sno-1`. The same file deletes it. You add one line, `state: absent`, and the hub detaches the cluster from ACM, has Hive delete every AWS resource it created, and cleans up what it copied onto the hub. The destroy itself needs no AWS login and no console. You open AWS only at the end, to check.
+ifndef::aws_access_key_id[]
+This page is not part of your lab. Continue with xref:16-teardown.adoc[Uninstall PolicyStack (optional)].
+endif::[]
 
-IMPORTANT: Do this module before the AWS order or the hub retires. Hive deletes the cloud resources with the AWS keys from your order. Once the order retires, those keys stop working and the destroy cannot finish. Until the cluster is gone, the AWS account is charged back to your cost center.
+ifdef::aws_access_key_id[]
+In module {m-build} one fleet file made the hub build `aws-sno-1`. The same file deletes it. You add one line, `state: absent`, and the hub detaches the cluster from ACM, has Hive delete every AWS resource it created, and cleans up what it copied onto the hub. The destroy itself needs no AWS login and no console. You ask AWS only at the end, to check.
+
+IMPORTANT: Do this module before your lab order retires. Hive deletes the cloud resources with the AWS keys that came with the order. Once the order retires, the hub and those keys are gone and the destroy cannot finish. Until the cluster is gone, the AWS sandbox is charged back to your cost center.
 
 == How a destroy works
 
@@ -54,7 +60,7 @@ Write it down. A shell variable does not survive a new terminal.
 
 == Mark the cluster absent
 
-Look at the fleet file first. Module 11 left it on `revision: main`:
+Look at the fleet file first. Module {m-rollout} left it on `revision: main`:
 
 [source,bash,subs="attributes+"]
 ----
@@ -175,7 +181,7 @@ In the link:{openshift_console_url}[OpenShift console,window=_blank], ACM's *Gov
 ====
 Run the step command above and read the first step that is not Compliant.
 
-* *`absent-destroyed-aws-sno-1` stays NonCompliant* and `oc get clusterdeployment aws-sno-1 -n aws-sno-1 -o yaml` shows `DeprovisionLaunchError`, or the ClusterDeprovision shows `AuthenticationFailure`: Hive cannot log in to AWS. Usually the AWS order retired and its keys no longer work. If the keys are only wrong, fix them in Secret `aws-sno-1-creds` in namespace `aws-sno-1` directly; the absent Policy no longer copies the credential.
+* *`absent-destroyed-aws-sno-1` stays NonCompliant* and `oc get clusterdeployment aws-sno-1 -n aws-sno-1 -o yaml` shows `DeprovisionLaunchError`, or the ClusterDeprovision shows `AuthenticationFailure`: Hive cannot log in to AWS. Usually the lab order retired and its AWS keys no longer work. If the keys are only wrong, fix them in Secret `aws-sno-1-creds` in namespace `aws-sno-1` directly; the absent Policy no longer copies the credential.
 * *Nothing happens at all:* check that no values layer sets `global.remediationAction: inform`. That turns the lifecycle Policy to inform, and an inform Policy destroys nothing.
 
 Every symptom and fix: link:{ps_docs}/reference/lifecycle/[Lifecycle keys,window=_blank], section "Troubleshooting".
@@ -225,15 +231,20 @@ TIP: To build a new cluster under the same name instead, you would remove `state
 
 == Check AWS
 
-Confirm in AWS itself that nothing is left running.
+Confirm in AWS itself that nothing is left running. Your order passed the sandbox's keys and region to this guide, so the AWS CLI can ask EC2 directly. `uvx`, one of the tools your repository pins, fetches the CLI from PyPI for this one command.
 
-. Open the AWS console with the console URL, user name and password from your AWS order's details page.
-. Switch the region to *US East (Ohio)*, `us-east-2`, where the lab built the cluster.
-. Open *EC2 > Instances* and search for your infra ID.
+If you opened a new terminal since you recorded the infra ID, set it again first, `INFRA_ID=aws-sno-1-...` with the value you wrote down. An empty `INFRA_ID` matches no instance and proves nothing.
 
-No instance is in state Running. AWS keeps terminated instances in the list for a while with state Terminated; they cost nothing. The Route 53 hosted zone `sandboxNNNN.opentlc.com` stays: it belongs to your AWS order, and the installer only removed the records it added.
+[source,bash,subs="attributes+"]
+----
+cd ~/fleet
+AWS_ACCESS_KEY_ID='{aws_access_key_id}' AWS_SECRET_ACCESS_KEY='{aws_secret_access_key}' AWS_DEFAULT_REGION='{aws_default_region}' \
+  uvx --python 3.14 --from awscli aws ec2 describe-instances \
+  --filters "Name=tag-key,Values=kubernetes.io/cluster/$INFRA_ID" Name=instance-state-name,Values=pending,running,stopping,stopped \
+  --query 'Reservations[].Instances[].InstanceId' --output text
+----
 
-You can retire the AWS order now. Retiring it also wipes the account.
+The installer tags every instance of the cluster with `kubernetes.io/cluster/<infra ID>`, and the second filter leaves out terminated instances, which AWS keeps listing for a while and which cost nothing. The command prints nothing: no instance of the cluster is left in `{aws_default_region}`. The Route 53 hosted zone `{aws_route53_domain}` stays: it belongs to your AWS sandbox, and the installer only removed the records it added. The sandbox itself is wiped when your lab order retires.
 
 == What is left
 
@@ -251,7 +262,7 @@ oc delete namespace hive-credentials
 ----
 
 | The SSH key pair `~/.ssh/aws-sno-1` in the workstation
-| You generated it in module 06
+| You generated it in module {m-build}
 a| [source,bash]
 ----
 rm ~/.ssh/aws-sno-1 ~/.ssh/aws-sno-1.pub
@@ -285,3 +296,4 @@ Two changes, two `ship` commands. From build to destroy, one fleet file decided 
 ****
 
 Next: xref:16-teardown.adoc[Uninstall PolicyStack (optional)].
+endif::[]

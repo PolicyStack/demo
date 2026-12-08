@@ -1,6 +1,11 @@
 = Build a cluster
+include::partial$modules.adoc[]
 
-So far every change configured the hub. In this module you build a second OpenShift cluster, `aws-sno-1`, in the AWS account you ordered at the start. You create one Secret, write three files and add two lines to the hub's fleet file, 41 lines of YAML in all. Hive, already on the hub, does the build.
+ifndef::aws_access_key_id[]
+This page is not part of your lab. Continue with xref:07-operators.adoc[Add operators].
+endif::[]
+ifdef::aws_access_key_id[]
+So far every change configured the hub. In this module you build a second OpenShift cluster, `aws-sno-1`, in the AWS sandbox that came with your lab order. You create one Secret, write three files and add two lines to the hub's fleet file, 41 lines of YAML in all. Hive, already on the hub, does the build.
 
 Your part takes about 15 minutes. The build then runs on its own for about an hour, and you carry on with the next modules while it does.
 
@@ -13,7 +18,7 @@ You already know fleet files: `fleet/hubs/{hub}.yaml` tells PolicyStack which Gi
 |Key |What it does
 
 |`hub`
-|The name of the hub that builds and imports the cluster: `{hub}`, the `hubName` you passed to the bootstrap command in module 03.
+|The name of the hub that builds and imports the cluster: `{hub}`, the `hubName` you passed to the bootstrap command in module {m-install}.
 
 |`version`, `channel`
 |The OpenShift release to install and its upgrade channel. Only a fleet file may set them; the validator rejects them in a values layer.
@@ -24,7 +29,7 @@ You already know fleet files: `fleet/hubs/{hub}.yaml` tells PolicyStack which Gi
 
 The file name is the cluster name, so `fleet/aws-sno-1.yaml` builds a cluster called `aws-sno-1`.
 
-Nothing new gets installed for this. When you bootstrapped PolicyStack in module 03, Application `policystack` synced `install/` from your repository and created a second ApplicationSet, `policystack-lifecycle`. It has been idle because no fleet file named `hub: {hub}`. Once one does, it creates one Argo CD Application, `lifecycle-aws-sno-1`, which renders one ACM Policy, `present-lifecycle-aws-sno-1`, placed on the hub itself. The Policy creates the objects that Hive needs on the hub, and Hive runs the OpenShift installer against AWS. Hive is part of ACM's multicluster engine, which has been on the hub since module 03.
+Nothing new gets installed for this. When you bootstrapped PolicyStack in module {m-install}, Application `policystack` synced `install/` from your repository and created a second ApplicationSet, `policystack-lifecycle`. It has been idle because no fleet file named `hub: {hub}`. Once one does, it creates one Argo CD Application, `lifecycle-aws-sno-1`, which renders one ACM Policy, `present-lifecycle-aws-sno-1`, placed on the hub itself. The Policy creates the objects that Hive needs on the hub, and Hive runs the OpenShift installer against AWS. Hive is part of ACM's multicluster engine, which has been on the hub since module {m-install}.
 
 [mermaid]
 ....
@@ -68,15 +73,9 @@ When the cluster is up, ACM imports it, and the Day-2 ApplicationSet treats it l
 
 == Before you start
 
-Open the details page of the *AWS Blank Open Environment* you ordered in the Welcome module. If it is not ready yet, wait for it. You need three values from it:
+Your lab order includes an AWS sandbox. This guide already knows its access keys, its region and its top-level Route 53 domain, and writes them into the commands below, so there is nothing to look up. The cluster is built in your sandbox's region, `{aws_default_region}`.
 
-* `AWS_ACCESS_KEY_ID`
-* `AWS_SECRET_ACCESS_KEY`
-* the top-level Route 53 domain, `sandboxNNNN.opentlc.com`. It may be shown with a leading dot; the commands below strip it.
-
-The order may show a default region. The lab builds in `us-east-2` whatever it shows.
-
-Building clusters needs a hub that manages itself. Module 03 already checked this; confirm it is still true:
+Building clusters needs a hub that manages itself. Module {m-install} already checked this; confirm it is still true:
 
 [source,bash,subs="attributes+"]
 ----
@@ -102,20 +101,13 @@ ssh-keygen -t ed25519 -N '' -q -f ~/.ssh/aws-sno-1
 oc get secret pull-secret -n openshift-config -o jsonpath='{.data.\.dockerconfigjson}' | base64 -d > ~/pull-secret.json
 ----
 
-Type the AWS keys from the order page. The secret key is not echoed:
-
-[source,bash,subs="attributes+"]
-----
-read -rp 'AWS access key ID: ' AWS_KEY; read -rsp 'AWS secret access key: ' AWS_SECRET; echo
-----
-
-Create the Secret, then delete the local pull secret copy:
+Create the Secret, then delete the local pull secret copy. The command already holds your sandbox's AWS keys:
 
 [source,bash,subs="attributes+"]
 ----
 oc create namespace hive-credentials
 oc create secret generic aws -n hive-credentials \
-  --from-literal=aws_access_key_id="$AWS_KEY" --from-literal=aws_secret_access_key="$AWS_SECRET" \
+  --from-literal=aws_access_key_id='{aws_access_key_id}' --from-literal=aws_secret_access_key='{aws_secret_access_key}' \
   --from-file=pullSecret=$HOME/pull-secret.json --from-file=ssh-publickey=$HOME/.ssh/aws-sno-1.pub
 rm ~/pull-secret.json
 ----
@@ -162,7 +154,7 @@ The hub and the new cluster should share their configuration, so they need a lay
 ----
 mkdir -p values/environments
 cat > values/environments/lab.yaml <<'EOF'
-include::example$06/values/environments/lab.yaml[]
+include::example$06/aws/values/environments/lab.yaml[]
 EOF
 ----
 
@@ -171,37 +163,42 @@ Add it to the hub's fleet file. Until now that file held only `revision: main`; 
 [source,bash,subs="attributes+"]
 ----
 cat > fleet/hubs/{hub}.yaml <<'EOF'
-include::example$06/fleet/hubs/demo-hub.yaml[]
+include::example$06/aws/fleet/hubs/demo-hub.yaml[]
 EOF
 ----
 
-NOTE: A `valueFiles` entry that names a missing file fails the validator with POLICY050 and POLICY052. Argo CD skips a missing values file without an error, so the validator is the only thing that catches it. You will make that mistake on purpose in xref:09-guardrails.adoc[module 9].
+NOTE: A `valueFiles` entry that names a missing file fails the validator with POLICY050 and POLICY052. Argo CD skips a missing values file without an error, so the validator is the only thing that catches it. You will make that mistake on purpose in xref:09-guardrails.adoc[module {m-guardrails}].
 
 == Step 3: How the lab builds on AWS
 
-The build settings that would be the same for every AWS cluster in the lab go into a platform layer. Only the `lifecycle-<cluster>` Application reads `install`, so the Day-2 elements ignore this file.
+The build settings that would be the same for every AWS cluster in the lab go into a platform layer. Only the `lifecycle-<cluster>` Application reads `install`, so the Day-2 elements ignore this file. Set your sandbox's region, then write the file. The heredoc fills the region in:
 
 [source,bash,subs="attributes+"]
 ----
 mkdir -p values/platforms
-cat > values/platforms/aws-sno.yaml <<'EOF'
-include::example$06/values/platforms/aws-sno.yaml[]
+REGION={aws_default_region}
+----
+
+[source,bash]
+----
+cat > values/platforms/aws-sno.yaml <<EOF
+include::example$06/aws/values/platforms/aws-sno.yaml[]
 EOF
 ----
 
 * `credential` names the Secret from step 1.
 * `installConfig` is the OpenShift install-config you would write for `openshift-install`. One control-plane node and zero workers make a single-node cluster (SNO). PolicyStack's lifecycle guide sizes a single node at `m6i.2xlarge`, because that node also runs every workload.
-* `zones` keeps the cluster in one availability zone. The installer creates one NAT gateway with one Elastic IP per zone, and the sandbox allows five Elastic IPs per region.
+* `region` is your sandbox's region, and `zones` keeps the cluster in one availability zone of it, `{aws_default_region}a`. The installer creates one NAT gateway with one Elastic IP per zone, and the sandbox allows five Elastic IPs per region.
 * `architecture: amd64` stays. Without it the install follows the hub node's architecture.
 
 == Step 4: The fleet file
 
-Read the version the hub runs. The new cluster gets the same release, which the hub's Hive can always install. Then type the domain from the AWS order:
+Read the version the hub runs. The new cluster gets the same release, which the hub's Hive can always install. Then set your sandbox's Route 53 domain:
 
 [source,bash,subs="attributes+"]
 ----
 VERSION=$(oc get clusterversion version -o jsonpath='{.status.desired.version}')
-read -rp 'Route 53 domain from the AWS order: ' BASE_DOMAIN; BASE_DOMAIN=${BASE_DOMAIN#.}
+BASE_DOMAIN={aws_route53_domain}; BASE_DOMAIN=${BASE_DOMAIN#.}
 echo "$VERSION stable-${VERSION%.*} $BASE_DOMAIN"
 ----
 
@@ -210,14 +207,14 @@ echo "$VERSION stable-${VERSION%.*} $BASE_DOMAIN"
 4.20.8 stable-4.20 sandbox1234.opentlc.com
 ----
 
-Your version and sandbox number differ. Check the domain has no leading dot and matches the order page exactly.
+Your version and sandbox number differ. The domain must have no leading dot.
 
 Write the fleet file. The heredoc fills in the three values:
 
 [source,bash,subs="attributes+"]
 ----
 cat > fleet/aws-sno-1.yaml <<EOF
-include::example$06/fleet/aws-sno-1.yaml[]
+include::example$06/aws/fleet/aws-sno-1.yaml[]
 EOF
 cat fleet/aws-sno-1.yaml
 ----
@@ -243,10 +240,10 @@ Ten lines. Read it top to bottom:
 
 * `revision: main` and `valueFiles` work as for the hub: this cluster follows `main` and reads the shared lab layer, then the AWS layer.
 * `hub: {hub}` makes this hub build it.
-* `install.engine: hive` picks Hive, ACM's installer for clusters on AWS, GCP, Azure and vSphere. It could live in the platform layer, but in module 15 you destroy the cluster with this same file, and the engine must still be known even if someone strips the layers.
+* `install.engine: hive` picks Hive, ACM's installer for clusters on AWS, GCP, Azure and vSphere. It could live in the platform layer, but in module {m-destroy} you destroy the cluster with this same file, and the engine must still be known even if someone strips the layers.
 * `install.baseDomain` comes from the fleet file because it differs per sandbox. The fleet file's `install` wins over every layer.
 
-IMPORTANT: Hive tries the install once. A wrong AWS key or a domain with a leading dot passes the validator but fails the build on the hub, and the only fix is to destroy and rebuild. Check both before you ship.
+IMPORTANT: Hive tries the install once. A wrong AWS key or a wrong domain passes the validator but fails the build on the hub, and the only fix is to destroy and rebuild. Paste the Secret command from step 1 unchanged, and check that `baseDomain` in the printed file is `{aws_route53_domain}` without a leading dot before you ship.
 
 NOTE: Most `install` keys, the domain and the region among them, are fixed once the cluster exists. Changing them later does not rebuild the cluster.
 
@@ -391,7 +388,7 @@ Look at what the Policy asked for:
 oc get clusterdeployment aws-sno-1 -n aws-sno-1 -o yaml
 ----
 
-Scroll back with the mouse wheel to read all of it. You will find `installAttemptsLimit: 1`, region `us-east-2`, a release image ending in `-multi` for your version, and the annotation `lifecycle.policystk.io/hub: {hub}`. That annotation is how the guard step knows PolicyStack built this cluster, and why it refuses to touch one it did not build.
+Scroll back with the mouse wheel to read all of it. You will find `installAttemptsLimit: 1`, region `{aws_default_region}`, a release image ending in `-multi` for your version, and the annotation `lifecycle.policystk.io/hub: {hub}`. That annotation is how the guard step knows PolicyStack built this cluster, and why it refuses to touch one it did not build.
 
 The InformOnly steps are gates. An enforced step is Compliant as soon as the API accepts its objects, long before Hive finishes, so the `ready` gate checks Hive's status before the Policy reports the cluster built.
 
@@ -418,7 +415,7 @@ Concepts: link:{ps_docs}/concepts/lifecycle/[Cluster lifecycle,window=_blank]. S
 
 |`values/platforms/aws-sno.yaml`
 |27, new
-|How the lab builds on AWS: one node, one zone, `us-east-2`.
+|How the lab builds on AWS: one node, one zone, `{aws_default_region}`.
 
 |`fleet/aws-sno-1.yaml`
 |10, new
@@ -427,3 +424,4 @@ Concepts: link:{ps_docs}/concepts/lifecycle/[Cluster lifecycle,window=_blank]. S
 
 41 lines of YAML and one Secret started the build. PolicyStack added no controller for it: Hive, which ships with ACM, runs the installer.
 ****
+endif::[]

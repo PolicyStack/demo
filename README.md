@@ -1,17 +1,21 @@
 # PolicyStack lab
 
-A self-paced lab for [PolicyStack](https://github.com/PolicyStack/PolicyStack) on the Red Hat Demo Platform (RHDP). The learner installs PolicyStack on a fresh OpenShift cluster exactly as the [installation guide](https://policystk.io/2.1/start/install/) describes, configures it from Git, builds a second cluster on AWS from one fleet file, and destroys it again. About five hours, most of it self-paced; the cluster build runs in the background.
+A self-paced lab for [PolicyStack](https://github.com/PolicyStack/PolicyStack) on the Red Hat Demo Platform (RHDP). The learner installs PolicyStack on a fresh OpenShift cluster exactly as the [installation guide](https://policystk.io/2.1/start/install/) describes, and configures it from Git. When the order includes an AWS open environment, the learner also builds a second cluster on AWS from one fleet file and destroys it again. About five hours with the second cluster, most of it self-paced, since the cluster build runs in the background.
 
 Nothing is preinstalled for the learner beyond what the guide needs: a Git server, a terminal and the guide itself. ACM and PolicyStack are installed by the learner.
 
 ## Ordering
 
-Each learner needs two RHDP orders:
+Each learner needs one **Field Content CI** order: repository `https://github.com/PolicyStack/demo.git`, revision a lab release tag (`lab-X.Y.Z`), path `deploy/bootstrap`, **Deploy Showroom** ticked.
 
-| Order | Settings |
+The open environment option decides which guide the learner gets:
+
+| Open environment | Guide |
 |---|---|
-| **Field Content CI** | Repository `https://github.com/PolicyStack/demo.git`, revision: a lab release tag (`lab-X.Y.Z`), path `deploy/bootstrap`, **Deploy Showroom** ticked |
-| **AWS Blank Open Environment** | Defaults. The learner pastes its keys and Route 53 domain into the lab in module 6 |
+| Ticked, on AWS | 17 modules. The hub also builds, configures, pins and destroys a second cluster, `aws-sno-1`, a single-node cluster in the order's AWS sandbox. The order passes the sandbox's keys, region and Route 53 domain to Showroom as `aws_access_key_id`, `aws_secret_access_key`, `aws_default_region` and `aws_route53_domain` |
+| Not ticked | 13 modules, the hub only. The second-cluster modules are left out of the navigation and the rest are renumbered |
+
+The guide switches on `aws_access_key_id` alone (`content/modules/ROOT/partials/modules.adoc`), so never give the AWS attributes a default in `content/antora.yml`. Showroom shows every attribute on its pages: in the AWS guide that includes the sandbox's access keys.
 
 The path is required. Left blank, the order renders `field-content` with an empty `path`, and Argo CD rejects it with `spec.source.repoURL and either spec.source.path or spec.source.chart are required`. To fix an order without reordering: `oc patch application field-content -n openshift-gitops --type merge -p '{"spec":{"source":{"path":"deploy/bootstrap"}}}'`.
 

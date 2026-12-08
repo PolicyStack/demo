@@ -1,11 +1,12 @@
 = Install ACM and PolicyStack
+include::partial$modules.adoc[]
 
 Your hub needs two things before PolicyStack can manage anything:
 
 . *Red Hat Advanced Cluster Management (ACM)*. ACM applies Policies to clusters and reports whether each cluster complies. Your lab cluster has OpenShift GitOps (Argo CD) already, installed by RHDP, but no ACM.
 . *PolicyStack's install pointer*. One command applies an ApplicationSet that points the hub's Argo CD at your repository, and Argo CD installs the rest of PolicyStack from Git.
 
-Both follow the "Install the operators" and "Install PolicyStack" steps of the link:{ps_docs}/start/install/#install-the-operators[installation guide,window=_blank]. RHDP installed GitOps for you, so the operators step takes the link:{ps_docs}/reference/install/#existing-hub[Existing hub,window=_blank] path, tab *Runs GitOps, not ACM*. The hub's two files the guide asks for are already on `main`: the launcher wrote `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml` in module 2 and you pushed them. Allow about 30 minutes, most of it waiting for ACM to start.
+Both follow the "Install the operators" and "Install PolicyStack" steps of the link:{ps_docs}/start/install/#install-the-operators[installation guide,window=_blank]. RHDP installed GitOps for you, so the operators step takes the link:{ps_docs}/reference/install/#existing-hub[Existing hub,window=_blank] path, tab *Runs GitOps, not ACM*. The hub's two files the guide asks for are already on `main`: the launcher wrote `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml` in module {m-repository} and you pushed them. Allow about 30 minutes, most of it waiting for ACM to start.
 
 Run everything from your repository:
 
@@ -74,14 +75,14 @@ until helm template install/operators -f stack/acm/values.yaml -f stack/gitops/v
       -f values/clusters/{hub}.yaml --set stack.gitops.operatorPolicies.gitops=null | oc apply -f -; do sleep 30; done
 ----
 
-In module 12, leave the `gitops` element off and hand over `acm` only.
+In module {m-handover}, leave the `gitops` element off and hand over `acm` only.
 ====
 
 === Write the hub's operator settings
 
 A *values layer* is a YAML file under `values/` that turns PolicyStack elements on and configures them. Settings for an element go under `stack.<element>`. Most layers are shared, and a cluster lists the ones it reads in its fleet file. `values/clusters/{hub}.yaml` is the hub's own layer: the hub reads it last, after every layer its fleet file lists, without the fleet file listing it.
 
-The launcher wrote this file in module 2 with one block, `stack.gitops.policies`, which turns off two of the `gitops` element's policies. `instance` would manage the Argo CD instance `openshift-gitops`, which delivers PolicyStack itself: a bad value there would break the path that delivers the fix. `link` is the console link to that instance and would stay Pending. Neither changes anything until module 12 turns `gitops` on, and both stay off after that. See link:{ps_docs}/reference/fleet/#hub-file[Hub file,window=_blank].
+The launcher wrote this file in module {m-repository} with one block, `stack.gitops.policies`, which turns off two of the `gitops` element's policies. `instance` would manage the Argo CD instance `openshift-gitops`, which delivers PolicyStack itself: a bad value there would break the path that delivers the fix. `link` is the console link to that instance and would stay Pending. Neither changes anything until module {m-handover} turns `gitops` on, and both stay off after that. See link:{ps_docs}/reference/fleet/#hub-file[Hub file,window=_blank].
 
 Add two settings for the hub's own operators:
 
@@ -141,7 +142,7 @@ merged PR #1: feat: add operator settings for demo-hub (...)
 
 `mise run validate` takes a few seconds. It first runs each element's test cases, `stack/<element>/tests.yaml`; of your four elements, only `upgrade` has any. Then it renders every element for `{hub}`, with both of the hub's files, and checks the result. `validated=0` means the render produced no Policies to check: every element is still off.
 
-The operators chart reads this file from your clone in the next step. Once the bootstrap command has run, every Application of the hub reads it too, so the settings you install the operators with are the ones PolicyStack enforces after the handover in module 12.
+The operators chart reads this file from your clone in the next step. Once the bootstrap command has run, every Application of the hub reads it too, so the settings you install the operators with are the ones PolicyStack enforces after the handover in module {m-handover}.
 
 [#_run_the_operators_chart]
 === Run the operators chart
@@ -204,14 +205,14 @@ PolicyStack has three kinds of files, all in your repository:
 [cols="1,2,3",options="header"]
 |===
 | File | Where | What it does
-| Element | `stack/<element>/` | A Helm chart that turns settings for one product into ACM Policies. Every element ships off. You picked `user-monitoring` in module 2; `acm`, `gitops` and `upgrade` come with every repository.
+| Element | `stack/<element>/` | A Helm chart that turns settings for one product into ACM Policies. Every element ships off. You picked `user-monitoring` in module {m-repository}; `acm`, `gitops` and `upgrade` come with every repository.
 | Layer | `values/**.yaml` | Turns elements on and configures them. `values/clusters/{hub}.yaml`, which you edited above, is the hub's own.
 | Fleet file | `fleet/<cluster>.yaml`, or `fleet/hubs/<hub>.yaml` for the hub | Enrolls one cluster: which Git revision it reads and which layers, in order.
 |===
 
 The bootstrap command you run next makes Argo CD create an ApplicationSet, `policystack`. For every cluster with a fleet file, it creates one Argo CD Application per element, named `<element>-<cluster>`. Each Application renders its element's Policies into the namespace `pstack` on the hub. ACM then copies each Policy into the namespace named after the cluster, where the cluster's ACM agent picks it up, applies it and reports compliance.
 
-For the hub, once module 5 turns user workload monitoring on, that looks like this:
+For the hub, once module {m-first-config} turns user workload monitoring on, that looks like this:
 
 [source,text]
 ----
@@ -277,7 +278,7 @@ The token lives only in this Secret, never in Git. On GitHub you would use a fin
 
 === Run the bootstrap command
 
-`fleet/hubs/{hub}.yaml` has been on `main` since module 2, and the bootstrap command reads it from there. The command also creates an Application named `policystack`, so none may exist yet. The lab's own Application is `policystack-lab`, a different name:
+`fleet/hubs/{hub}.yaml` has been on `main` since module {m-repository}, and the bootstrap command reads it from there. The command also creates an Application named `policystack`, so none may exist yet. The lab's own Application is `policystack-lab`, a different name:
 
 [source,bash,subs="attributes+"]
 ----
@@ -289,7 +290,7 @@ oc get applications.argoproj.io policystack -n openshift-gitops
 Error from server (NotFound): applications.argoproj.io "policystack" not found
 ----
 
-Now run the bootstrap command, two lines. `hubName` is the name you gave the launcher in module 2:
+Now run the bootstrap command, two lines. `hubName` is the name you gave the launcher in module {m-repository}:
 
 [source,bash,subs="attributes+"]
 ----
@@ -348,7 +349,7 @@ local-cluster   true           ...   True
 * One cluster Secret, for `local-cluster`. ACM creates it shortly after Application `policystack` syncs; if the command returns nothing, wait a minute and run it again. The ApplicationSets read these Secrets as their list of clusters.
 * The hub manages itself: `local-cluster` is accepted and available.
 
-The `policystack` ApplicationSet already has a fleet file to read, the hub's. Within about 6 minutes of the bootstrap it creates `{hub}`'s Applications. xref:04-enroll.adoc[Module 4] looks at them.
+The `policystack` ApplicationSet already has a fleet file to read, the hub's. Within about 6 minutes of the bootstrap it creates `{hub}`'s Applications. xref:04-enroll.adoc[Module {m-enroll}] looks at them.
 
 === What Application `policystack` created
 
@@ -370,7 +371,8 @@ The Application manages 10 objects: the pointer, which it took over from your co
 | Object | Why
 | ApplicationSet `policystack-install`, Application `policystack` | The pointer, from the command above. The Application syncs `install/`, the pointer included, and never deletes what it created.
 | ApplicationSet `policystack` | One Application per element per cluster, named `<element>-<cluster>`. Each renders the element's Policies into `pstack`.
-| ApplicationSet `policystack-lifecycle` | One Application per cluster this hub builds. Creates nothing until a fleet file sets `hub: {hub}` (module 6).
+| ApplicationSet `policystack-lifecycle` | One Application per cluster this hub builds. Creates nothing until a fleet file sets `hub: {hub}`.
+ifdef::aws_access_key_id[Module {m-build} writes the first.]
 | Namespace `pstack` | Holds the Policies.
 | GitOpsCluster `argo-acm-importer-global`, Placement `global` | Create the Argo CD cluster Secret for every ManagedCluster.
 | ManagedClusterSetBinding `global` (two: `openshift-gitops` and `pstack`) | ACM lets a Placement choose only from cluster sets bound into its namespace. `global` is ACM's built-in set of every ManagedCluster.
@@ -384,7 +386,7 @@ That is all of PolicyStack on the hub: 11 Kubernetes objects. You applied one by
 [cols="2,1,3",options="header"]
 |===
 | Change | Lines | Result
-| `values/clusters/{hub}.yaml`, one PR | 7 added | The operators chart matched RHDP's GitOps, and ACM runs with single replicas. Module 12 reuses the same file.
+| `values/clusters/{hub}.yaml`, one PR | 7 added | The operators chart matched RHDP's GitOps, and ACM runs with single replicas. Module {m-handover} reuses the same file.
 | The operators chart loop | 1 command | ACM installed on channel `release-2.17`; the hub manages itself as `local-cluster`.
 | A read-only token and the `policystack-repo` Secret | 2 commands | Argo CD can read your private repository.
 | The bootstrap command | 2 lines | One ApplicationSet applied by hand; Argo CD installed the rest from Git. 11 objects, no new controller. PolicyStack now watches `fleet/` on `main`, and `install/` changes arrive through Git.

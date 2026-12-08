@@ -1,6 +1,12 @@
 = Remove configuration safely
+include::partial$modules.adoc[]
 
+ifdef::aws_access_key_id[]
 In this module you turn OpenShift Pipelines off for both clusters with a one-line change, watch every Pipelines Policy disappear, and check what PolicyStack left running and why.
+endif::[]
+ifndef::aws_access_key_id[]
+In this module you turn OpenShift Pipelines off for the hub with a one-line change, watch its Pipelines Policy disappear, and check what PolicyStack left running and why.
+endif::[]
 
 Time: about 15 minutes.
 
@@ -30,7 +36,8 @@ That gives PolicyStack's rule: *removing a Policy, an element or a cluster's fle
 A removal travels through four controllers, and each step has its own place to look:
 
 . *Argo CD* deletes the Policy from namespace `pstack` on the hub, because it left the render.
-. *ACM on the hub* deletes the copy `pstack.<policy>` it made in the cluster's namespace (`local-cluster` for the hub, `aws-sno-1` for the built cluster).
+ifdef::aws_access_key_id[. *ACM on the hub* deletes the copy `pstack.<policy>` it made in the cluster's namespace (`local-cluster` for the hub, `aws-sno-1` for the built cluster).]
+ifndef::aws_access_key_id[. *ACM on the hub* deletes the copy `pstack.<policy>` it made in the cluster's namespace (`local-cluster` for the hub).]
 . *The governance add-on* on the managed cluster deletes its copy of the Policy, with the ConfigurationPolicies and OperatorPolicies inside it.
 . *The config-policy controller* deletes the objects those policies managed, only if `pruneObjectBehavior` allows it. By default it does not, so they stay.
 
@@ -43,7 +50,8 @@ Off by default is the safe choice. With prune on, deleting a line from a values 
 
 == Turn Pipelines off
 
-In module 7 one line in `values/environments/lab.yaml` installed OpenShift Pipelines on every lab cluster. One line takes it away. Look at what exists now:
+ifdef::aws_access_key_id[In module {m-operators} one line in `values/environments/lab.yaml` installed OpenShift Pipelines on every lab cluster. One line takes it away. Look at what exists now:]
+ifndef::aws_access_key_id[In module {m-operators} one line in `values/environments/lab.yaml` installed OpenShift Pipelines on the hub. One line takes it away. Look at what exists now:]
 
 [source,bash,subs="attributes+"]
 ----
@@ -52,13 +60,14 @@ oc get policies.policy.open-cluster-management.io -A | grep pipelines
 
 [source,text,subs="attributes+"]
 ----
-aws-sno-1       pstack.install-pipelines-aws-sno-1   ...
+ifdef::aws_access_key_id[aws-sno-1       pstack.install-pipelines-aws-sno-1   ...]
 local-cluster   pstack.install-pipelines-{hub}    ...
-pstack          install-pipelines-aws-sno-1          ...
+ifdef::aws_access_key_id[pstack          install-pipelines-aws-sno-1          ...]
 pstack          install-pipelines-{hub}           ...
 ----
 
-Two Policies in `pstack`, one per cluster, and the two copies ACM made in each cluster's namespace.
+ifdef::aws_access_key_id[Two Policies in `pstack`, one per cluster, and the two copies ACM made in each cluster's namespace.]
+ifndef::aws_access_key_id[The Policy in `pstack`, and the copy ACM made in the hub's namespace, `local-cluster`.]
 
 Make the change on a branch. The `sed` command flips the one `enabled` line under `pipelines:`; you can make the same edit in `vim` instead.
 
@@ -74,7 +83,7 @@ git diff
 ----
 ...
 @@ -1,7 +1,7 @@
- # Every cluster in the lab reads this layer: the hub and the clusters it builds.
+ # Shared layer: every cluster that lists it in its fleet file gets these settings.
  stack:
    pipelines:
 -    enabled: true
@@ -107,16 +116,19 @@ merged PR #...: feat: turn off OpenShift Pipelines on the lab fleet (...)
 
 == Watch the Policies go
 
-Argo CD notices the merge within a few minutes. Both clusters read `lab.yaml` at `main` (module 11 put `aws-sno-1` back on `main`), so both lose Pipelines from the same merge. A cluster pinned to a tag would keep its Pipelines Policies until its pin moved.
+ifdef::aws_access_key_id[Argo CD notices the merge within a few minutes. Both clusters read `lab.yaml` at `main` (module {m-rollout} put `aws-sno-1` back on `main`), so both lose Pipelines from the same merge. A cluster pinned to a tag would keep its Pipelines Policies until its pin moved.]
+ifndef::aws_access_key_id[Argo CD notices the merge within a few minutes. The hub reads `lab.yaml` at `main`, so it loses Pipelines with this merge. A cluster pinned to a tag would keep its Pipelines Policies until its pin moved.]
 
 .Optional: if you do not want to wait
 [%collapsible]
 ====
-This asks Argo CD to re-read Git for the two Pipelines Applications now, instead of at its next poll. It is Argo CD's own mechanism, not part of PolicyStack.
+ifdef::aws_access_key_id[This asks Argo CD to re-read Git for the two Pipelines Applications now, instead of at its next poll. It is Argo CD's own mechanism, not part of PolicyStack.]
+ifndef::aws_access_key_id[This asks Argo CD to re-read Git for the Pipelines Application now, instead of at its next poll. It is Argo CD's own mechanism, not part of PolicyStack.]
 
 [source,bash,subs="attributes+"]
 ----
-oc annotate applications.argoproj.io pipelines-{hub} pipelines-aws-sno-1 -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite
+ifdef::aws_access_key_id[oc annotate applications.argoproj.io pipelines-{hub} pipelines-aws-sno-1 -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite]
+ifndef::aws_access_key_id[oc annotate applications.argoproj.io pipelines-{hub} -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite]
 ----
 ====
 
@@ -132,6 +144,7 @@ oc get policies.policy.open-cluster-management.io -A | grep pipelines || echo "n
 no Pipelines Policies
 ----
 
+ifdef::aws_access_key_id[]
 On the hub, Argo CD removed six objects: for each cluster, Policy `install-pipelines-<cluster>`, Placement `pipelines-<cluster>` and PlacementBinding `pipelines-<cluster>`. ACM then removed its two copies. In the link:{openshift_console_url}[OpenShift console,window=_blank], the *Governance* page no longer lists either Pipelines Policy.
 
 The Applications themselves stay, with nothing in them. They come back to life the moment a layer turns the element on again:
@@ -149,6 +162,25 @@ pipelines-{hub}    ...           ...
 ----
 
 == What stayed on the clusters
+endif::[]
+ifndef::aws_access_key_id[]
+On the hub, Argo CD removed three objects: Policy `install-pipelines-{hub}`, Placement `pipelines-{hub}` and PlacementBinding `pipelines-{hub}`. ACM then removed its copy. In the link:{openshift_console_url}[OpenShift console,window=_blank], the *Governance* page no longer lists the Pipelines Policy.
+
+The Application itself stays, with nothing in it. It comes back to life the moment a layer turns the element on again:
+
+[source,bash,subs="attributes+"]
+----
+oc get applications.argoproj.io -n openshift-gitops pipelines-{hub}
+----
+
+[source,text,subs="attributes+"]
+----
+NAME               SYNC STATUS   HEALTH STATUS
+pipelines-{hub}    ...           ...
+----
+
+== What stayed on the hub
+endif::[]
 
 The operator is still installed on the hub:
 
@@ -162,6 +194,7 @@ oc get csv -n openshift-operators | grep pipelines
 openshift-pipelines-operator-rh.v...   Red Hat OpenShift Pipelines   ...   Succeeded
 ----
 
+ifdef::aws_access_key_id[]
 And on `aws-sno-1`. Hive keeps an admin kubeconfig for every cluster it builds; this saves it to your home directory so you can query the cluster from the hub's terminal:
 
 [source,bash,subs="attributes+"]
@@ -174,21 +207,24 @@ oc --kubeconfig ~/aws-sno-1.kubeconfig get csv -n openshift-operators | grep pip
 ----
 openshift-pipelines-operator-rh.v...   Red Hat OpenShift Pipelines   ...   Succeeded
 ----
+endif::[]
 
-The *Pipelines* menu is still in the hub's console, and the PipelineRun you created in module 7 is still in its project. Nothing was deleted on either cluster.
+ifdef::aws_access_key_id[The *Pipelines* menu is still in the hub's console, and the PipelineRun you created in module {m-operators} is still in its project. Nothing was deleted on either cluster.]
+ifndef::aws_access_key_id[The *Pipelines* menu is still in the hub's console, and the PipelineRun you created in module {m-operators} is still in its project. Nothing was deleted on the hub.]
 
-What did change is who looks after the operator. Its Subscription keeps the approval mode the OperatorPolicy last set, and the two clusters differ:
+ifdef::aws_access_key_id[What did change is who looks after the operator. Its Subscription keeps the approval mode the OperatorPolicy last set, and the two clusters differ:]
+ifndef::aws_access_key_id[What did change is who looks after the operator. Its Subscription keeps the approval mode the OperatorPolicy last set:]
 
 [source,bash,subs="attributes+"]
 ----
 oc get subscriptions.operators.coreos.com openshift-pipelines-operator-rh -n openshift-operators -o jsonpath='{.spec.installPlanApproval}{"\n"}'
-oc --kubeconfig ~/aws-sno-1.kubeconfig get subscriptions.operators.coreos.com openshift-pipelines-operator-rh -n openshift-operators -o jsonpath='{.spec.installPlanApproval}{"\n"}'
+ifdef::aws_access_key_id[oc --kubeconfig ~/aws-sno-1.kubeconfig get subscriptions.operators.coreos.com openshift-pipelines-operator-rh -n openshift-operators -o jsonpath='{.spec.installPlanApproval}{"\n"}']
 ----
 
 [source,text]
 ----
 Manual
-Automatic
+ifdef::aws_access_key_id[Automatic]
 ----
 
 [cols="1,1,3",options="header"]
@@ -197,18 +233,22 @@ Automatic
 
 | `{hub}`
 | `Manual`
-| You pinned the version in module 7, so the OperatorPolicy set `Manual` and approved only the pinned CSV. With the Policy gone, nobody approves upgrades: the operator stays on its current version until someone approves an InstallPlan by hand.
+| You pinned the version in module {m-operators}, so the OperatorPolicy set `Manual` and approved only the pinned CSV. With the Policy gone, nobody approves upgrades: the operator stays on its current version until someone approves an InstallPlan by hand.
+
+ifdef::aws_access_key_id[]
 
 | `aws-sno-1`
 | `Automatic`
 | No pin, so the OperatorPolicy set `Automatic`. OLM keeps upgrading the operator along its channel, with nothing watching it.
+endif::[]
 |===
 
 To manage Pipelines again, set `enabled: true` back in `lab.yaml` and ship. The pin in `values/clusters/{hub}.yaml` is still there. It does nothing while the element is off and applies again the moment it is back on.
 
 == Optional: uninstall the operator from the hub
 
-Turning an element off is the safe, reversible removal. When you do want the operator gone, PolicyStack uninstalls it through the OperatorPolicy itself: the Policy stays, and says the operator must not exist. The steps follow PolicyStack's link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/operators.md#stopping-and-uninstalling[Stopping and uninstalling,window=_blank] procedure, applied to the hub only. `aws-sno-1` is destroyed in the next module, so there is no point uninstalling there.
+Turning an element off is the safe, reversible removal. When you do want the operator gone, PolicyStack uninstalls it through the OperatorPolicy itself: the Policy stays, and says the operator must not exist. The steps follow PolicyStack's link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/operators.md#stopping-and-uninstalling[Stopping and uninstalling,window=_blank] procedure.
+ifdef::aws_access_key_id[They are applied to the hub only. `aws-sno-1` is destroyed in the next module, so there is no point uninstalling there.]
 
 .Uninstall OpenShift Pipelines from {hub} (about 10 minutes)
 [%collapsible]
@@ -223,9 +263,9 @@ oc delete tektonconfig --all
 +
 WARNING: This removes the Pipelines components from the hub, including everything in namespace `openshift-pipelines`. Red Hat's documentation also warns that the tasks and pipelines on the cluster are lost. Do it only on the hub, and only if you are done with Pipelines.
 
-. *Tell PolicyStack the operator must not exist.* `lab.yaml` keeps Pipelines off for the fleet. The hub's own layer is read last, so it can turn the element on again for the hub alone, this time with `complianceType: mustnothave`. This replaces the module 7 pin.
+. *Tell PolicyStack the operator must not exist.* `lab.yaml` keeps Pipelines off for the fleet. The hub's own layer is read last, so it can turn the element on again for the hub alone, this time with `complianceType: mustnothave`. This replaces the module {m-operators} pin.
 +
-Change only the `pipelines` block. The rest of `values/clusters/{hub}.yaml` must stay: the launcher's `gitops` guard, your module 03 operator settings, UWM from module 05 and the handover from module 12. Overwriting the file would drop them, and Argo CD would prune `config-user-monitoring-{hub}` and `ready-user-monitoring-{hub}` along with `hub-acm-{hub}`, `install-acm-{hub}` and `install-gitops-{hub}`, undoing UWM and the handover. The `pipelines` block has been last in the file since module 7, so the `sed` deletes from its first line to the end of the file, and `cat >>` appends the new block in its place:
+Change only the `pipelines` block. The rest of `values/clusters/{hub}.yaml` must stay: the launcher's `gitops` guard, your module {m-install} operator settings, UWM from module {m-first-config} and the handover from module {m-handover}. Overwriting the file would drop them, and Argo CD would prune `config-user-monitoring-{hub}` and `ready-user-monitoring-{hub}` along with `hub-acm-{hub}`, `install-acm-{hub}` and `install-gitops-{hub}`, undoing UWM and the handover. The `pipelines` block has been last in the file since module {m-operators}, so the `sed` deletes from its first line to the end of the file, and `cat >>` appends the new block in its place:
 +
 [source,bash,subs="attributes+"]
 ----
@@ -304,7 +344,8 @@ Turning an element off is the most common removal. The same rule, Policies go an
 | The ApplicationSet deletes that element's Application on every cluster whose revision no longer has it, and the Application takes its Policies with it.
 
 | `fleet/<cluster>.yaml` deleted
-| The cluster's Applications and Policies are deleted. For a cluster the hub built, this abandons it: the cluster keeps running. To destroy it, set `state: absent` first, which is the next module. The validator warns on a PR that deletes such a file (POLICY055).
+ifdef::aws_access_key_id[| The cluster's Applications and Policies are deleted. For a cluster the hub built, this abandons it: the cluster keeps running. To destroy it, set `state: absent` first, which is the next module. The validator warns on a PR that deletes such a file (POLICY055).]
+ifndef::aws_access_key_id[| The cluster's Applications and Policies are deleted. For a cluster the hub built, this abandons it: the cluster keeps running. To destroy it, set `state: absent` first. The validator warns on a PR that deletes such a file (POLICY055).]
 |===
 
 [NOTE]
@@ -331,14 +372,17 @@ The details, including which templates can be pruned and why POLICY033 rejects p
 
 | `values/environments/lab.yaml`
 | 1 changed
-| Six objects pruned from the hub (a Policy, a Placement and a PlacementBinding for each cluster) and two Policy copies removed by ACM. The operator kept running on both clusters.
+ifdef::aws_access_key_id[| Six objects pruned from the hub (a Policy, a Placement and a PlacementBinding for each cluster) and two Policy copies removed by ACM. The operator kept running on both clusters.]
+ifndef::aws_access_key_id[| Three objects pruned from the hub (a Policy, a Placement and a PlacementBinding) and one Policy copy removed by ACM. The operator kept running.]
 
 | `values/clusters/{hub}.yaml` (optional)
 | 5 replaced by 7 (+4, -2)
 | OpenShift Pipelines uninstalled from the hub by its own OperatorPolicy, and kept off.
 |===
 
-One changed line removed the Pipelines Policies from both clusters and left the operator running on each. Nothing on a cluster was deleted unless you asked for it in Git.
+ifdef::aws_access_key_id[One changed line removed the Pipelines Policies from both clusters and left the operator running on each. Nothing on a cluster was deleted unless you asked for it in Git.]
+ifndef::aws_access_key_id[One changed line removed the Pipelines Policy from the hub and left the operator running. Nothing on the hub was deleted unless you asked for it in Git.]
 ****
 
-Next: xref:15-destroy.adoc[Destroy the cluster].
+ifdef::aws_access_key_id[Next: xref:15-destroy.adoc[Destroy the cluster].]
+ifndef::aws_access_key_id[Next: xref:16-teardown.adoc[Uninstall PolicyStack (optional)].]

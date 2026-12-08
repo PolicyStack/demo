@@ -1,0 +1,33 @@
+// Module numbers, read by nav.adoc and every page. An RHDP order with the AWS open environment
+// ticked passes aws_access_key_id to Showroom (never default it in antora.yml): the guide then
+// builds a second cluster in modules 6, 10, 11 and 15. Without it those modules are left out and
+// the rest are renumbered.
+:m-workstation: 1
+:m-repository: 2
+:m-install: 3
+:m-enroll: 4
+:m-first-config: 5
+ifdef::aws_access_key_id[]
+:m-build: 6
+:m-operators: 7
+:m-compliance: 8
+:m-guardrails: 9
+:m-new-cluster: 10
+:m-rollout: 11
+:m-handover: 12
+:m-update: 13
+:m-removal: 14
+:m-destroy: 15
+:m-teardown: 16
+:m-wrap-up: 17
+endif::[]
+ifndef::aws_access_key_id[]
+:m-operators: 6
+:m-compliance: 7
+:m-guardrails: 8
+:m-handover: 9
+:m-update: 10
+:m-removal: 11
+:m-teardown: 12
+:m-wrap-up: 13
+endif::[]

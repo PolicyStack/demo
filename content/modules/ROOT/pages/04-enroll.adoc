@@ -1,6 +1,7 @@
 = The hub's fleet file
+include::partial$modules.adoc[]
 
-The bootstrap command in module 3 read `fleet/hubs/{hub}.yaml`, the one-line file the launcher wrote in module 2, so the hub is already enrolled. Argo CD creates a cluster's Applications as soon as its fleet file is on `main`. In this module you check the hub's Applications and read the two files they take their settings from. You change nothing.
+The bootstrap command in module {m-install} read `fleet/hubs/{hub}.yaml`, the one-line file the launcher wrote in module {m-repository}, so the hub is already enrolled. Argo CD creates a cluster's Applications as soon as its fleet file is on `main`. In this module you check the hub's Applications and read the two files they take their settings from. You change nothing.
 
 == Watch the Applications appear
 
@@ -62,7 +63,7 @@ oc get applicationset policystack -n openshift-gitops \
 |No Application `policystack` and no error. Nothing happens. Check `git log --oneline -1 origin/main \-- fleet/hubs/{hub}.yaml`.
 
 |Argo CD cannot read the repository
-|An error on `policystack-install`: authentication required, or repository not found. No Application `policystack`. Check the Secret `policystack-repo` from module 3.
+|An error on `policystack-install`: authentication required, or repository not found. No Application `policystack`. Check the Secret `policystack-repo` from module {m-install}.
 
 |A YAML error, no `revision`, or a revision that does not exist
 |An error on `policystack`. No cluster on this hub gets Application changes until it is fixed. `ship` runs the validator, which rejects all three before the merge.
@@ -76,7 +77,7 @@ A fleet file enrolls one cluster. While it exists on `main`, the hub creates tha
 * `revision`: the branch, tag or commit SHA every Application of the cluster renders `stack/` and `values/` from.
 * `valueFiles`: the values layers the cluster reads, as paths under `values/`, lowest precedence first.
 
-A managed cluster's file is `fleet/<cluster>.yaml`, named exactly like its ManagedCluster. The hub is different: ACM names the hub's own ManagedCluster `local-cluster` on every hub, so that name cannot tell hubs apart. The hub therefore reads `fleet/hubs/<hubName>.yaml`, and `hubName` is the name you gave the launcher in xref:02-repository.adoc[module 2] and passed to the bootstrap command in xref:03-install.adoc[module 3]: `{hub}`.
+A managed cluster's file is `fleet/<cluster>.yaml`, named exactly like its ManagedCluster. The hub is different: ACM names the hub's own ManagedCluster `local-cluster` on every hub, so that name cannot tell hubs apart. The hub therefore reads `fleet/hubs/<hubName>.yaml`, and `hubName` is the name you gave the launcher in xref:02-repository.adoc[module {m-repository}] and passed to the bootstrap command in xref:03-install.adoc[module {m-install}]: `{hub}`.
 
 The fleet file itself is always read from the latest commit of `main`. Everything else, `stack/` and `values/`, is read at the `revision` the file names. Only a merge to `main` can change what a cluster runs; a fleet file on any other branch does nothing.
 
@@ -85,7 +86,7 @@ A hub's file may also set `installRevision`, a tag or commit SHA that pins the `
 [%collapsible]
 .How a fleet file becomes Applications
 ====
-The `policystack` ApplicationSet that Application `policystack` created in module 3 combines three inputs:
+The `policystack` ApplicationSet that Application `policystack` created in module {m-install} combines three inputs:
 
 [cols="1,2"]
 |===
@@ -106,7 +107,7 @@ Each cluster and element pair becomes one Application named `<element>-<hubName>
 . `stack/<element>/values.yaml`: the element's defaults
 . `values.yaml`: the repository's root settings
 . every `valueFiles` entry in the fleet file, in order
-. `values/clusters/{hub}.yaml`: always added last, never listed. The launcher wrote it in module 2, and you added the operator settings to it in module 3.
+. `values/clusters/{hub}.yaml`: always added last, never listed. The launcher wrote it in module {m-repository}, and you added the operator settings to it in module {m-install}.
 
 The output is ACM Policies in the `pstack` namespace on the hub. PolicyStack runs no controller of its own: the ApplicationSet, Argo CD and ACM do all of this.
 ====
@@ -139,7 +140,7 @@ oc get applications.argoproj.io acm-{hub} -n openshift-gitops -o jsonpath='{.spe
 ["values.yaml","../../values.yaml","../../values/clusters/{hub}.yaml"]
 ----
 
-The paths are relative to `stack/acm/`. The last entry is the file you edited in module 3. Nothing sits between it and the repository's `values.yaml`, because the hub's fleet file lists no layers yet.
+The paths are relative to `stack/acm/`. The last entry is the file you edited in module {m-install}. Nothing sits between it and the repository's `values.yaml`, because the hub's fleet file lists no layers yet.
 
 === The same view in Argo CD
 
@@ -162,7 +163,7 @@ cat fleet/hubs/{hub}.yaml
 revision: main
 ----
 
-Its values file holds the launcher's guard and your operator settings from module 3:
+Its values file holds the launcher's guard and your operator settings from module {m-install}:
 
 [source,bash,subs="attributes+"]
 ----
@@ -176,7 +177,9 @@ include::example$03/values/clusters/demo-hub.yaml[]
 
 Each file has its own job:
 
-* `fleet/hubs/{hub}.yaml` enrolls the hub and lists the shared layers it reads, the ones a managed cluster in the same environment would list too. It lists none yet. xref:06-build-a-cluster.adoc[Module 6] adds the first.
+* `fleet/hubs/{hub}.yaml` enrolls the hub and lists the shared layers it reads, the ones a managed cluster in the same environment would list too. It lists none yet.
+ifdef::aws_access_key_id[xref:06-build-a-cluster.adoc[Module {m-build}] adds the first.]
+ifndef::aws_access_key_id[xref:07-operators.adoc[Module {m-operators}] adds the first.]
 * `values/clusters/{hub}.yaml` holds what only this hub gets. It is read after every listed layer, so it overrides them, and it is never listed.
 
 Everything you have set so far is for the hub alone, which is why the fleet file is still one line.

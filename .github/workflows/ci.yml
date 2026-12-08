@@ -47,20 +47,38 @@ jobs:
         with:
           persist-credentials: false
 
+      # Twice: an order without the AWS open environment (hub only), then one with it, whose
+      # attributes Showroom adds to antora.yml. The hub-only guide must not mention AWS outside the
+      # pages it leaves out of the navigation.
       - name: Build the guide with Showroom's Antora image
-        run: >-
-          docker run --rm -v "$PWD:/antora" -w /antora --entrypoint antora
-          quay.io/rhpds/antora:v1.3.0@sha256:1d929d0fd5c7d35108d24c4ec744c2abdd60ce74d9438e003c861f6015f16f6f
-          --log-failure-level=warn site.yml
+        run: |
+          set -euo pipefail
+          antora() {
+            docker run --rm -v "$PWD:/antora" -w /antora --entrypoint antora \
+              quay.io/rhpds/antora:v1.3.0@sha256:1d929d0fd5c7d35108d24c4ec744c2abdd60ce74d9438e003c861f6015f16f6f \
+              --log-failure-level=warn "$@" site.yml
+          }
+          antora
+          if grep -rliw -e aws -e aws-sno-1 www --include='*.html' \
+            | grep -v -e 06-build-a-cluster -e 10-new-cluster -e 11-change-control -e 15-destroy; then
+            echo "the hub-only guide mentions AWS on the pages above"; exit 1
+          fi
+          antora --attribute aws_access_key_id=AKIAEXAMPLE --attribute aws_secret_access_key=example \
+            --attribute aws_route53_domain=sandbox1234.opentlc.com --attribute aws_default_region=us-east-2
 
   # Replays the learner's path: the install.md workstation steps, the bootstrap render, then every
-  # example in module order: its edit.sh first, then its files. Each module is committed on a branch lab-<n>, validated with
+  # example in module order: its edit.sh first, then its files. Files under an example's aws/ or hub/
+  # apply only to that variant: aws builds the second cluster (AWS open environment), hub does not. Each module is committed on a branch lab-<n>, validated with
   # `mise run validate` against main and then fast-forwarded into main, as `ship` does in the lab, so
   # the rules that compare a PR with its base (POLICY053, POLICY055) see each module's change.
   lab-path:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        variant: [aws, hub]
     env:
       PS_VERSION: ${{ inputs.ps_version }}
+      VARIANT: ${{ matrix.variant }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,7 +128,7 @@ jobs:
             <(chart | yq -N '.kind + "/" + .metadata.name' | sort)
 
           # The values the learner's unquoted heredocs expand ($VERSION, ${VERSION%.*}, $CSV).
-          export VERSION=4.20.8 BASE_DOMAIN=sandbox1234.opentlc.com CSV=openshift-pipelines-operator-rh.v1.21.0
+          export VERSION=4.20.8 BASE_DOMAIN=sandbox1234.opentlc.com REGION=us-east-2 CSV=openshift-pipelines-operator-rh.v1.21.0
           render() { if grep -q '\$' "$1"; then eval "cat <<EOF"$'\n'"$(<"$1")"$'\n'EOF; else cat "$1"; fi; }
           for d in "$ex"/*/; do
             n=$(basename "$d")
@@ -120,6 +138,7 @@ jobs:
             [ ! -f "$d/edit.sh" ] || bash -euo pipefail "$d/edit.sh"
             for src in "$d"**/*.yaml; do
               f=${src#"$d"}
+              case $f in aws/* | hub/*) [ "${f%%/*}" = "$VARIANT" ] || continue; f=${f#*/} ;; esac
               mkdir -p "$(dirname "$f")"
               # An indented first line marks a fragment the guide appends with `cat >>`.
               if [ "$(head -c1 "$src")" = " " ]; then render "$src" >> "$f"; else render "$src" > "$f"; fi

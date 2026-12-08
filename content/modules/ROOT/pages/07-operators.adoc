@@ -1,12 +1,15 @@
 = Add operators
+include::partial$modules.adoc[]
 
-So far the hub runs one element, user-monitoring, and it installs nothing: it changes a ConfigMap. Most real configuration starts with an operator. In this module you add two new elements to your repository, turn on OpenShift Pipelines for every lab cluster with two lines in the shared layer, run a pipeline on the hub, and then pin the operator's version so it upgrades only when a pull request says so.
+So far the hub runs one element, user-monitoring, and it installs nothing: it changes a ConfigMap. Most real configuration starts with an operator.
+ifdef::aws_access_key_id[In this module you add two new elements to your repository, turn on OpenShift Pipelines for every lab cluster with two lines in the shared layer, run a pipeline on the hub, and then pin the operator's version so it upgrades only when a pull request says so.]
+ifndef::aws_access_key_id[In this module you add two new elements to your repository, turn on OpenShift Pipelines in a shared layer that the hub's fleet file lists, run a pipeline on the hub, and then pin the operator's version so it upgrades only when a pull request says so.]
 
 Time: about 25 minutes, most of it waiting for the operator to install.
 
 == The model: add, then enable
 
-Your repository holds only the elements you picked in module 02. Getting a new one is a copy from the PolicyStack release your repository is on, done by the same launcher that created the repository: `mise run ps \-- add <element>`. It copies `stack/<element>/` and commits it. You review that commit like any other.
+Your repository holds only the elements you picked in module {m-repository}. Getting a new one is a copy from the PolicyStack release your repository is on, done by the same launcher that created the repository: `mise run ps \-- add <element>`. It copies `stack/<element>/` and commits it. You review that commit like any other.
 
 A copied element changes nothing on any cluster. Every element ships with `enabled: false`, so Argo CD gets one more Application per cluster, and that Application renders no Policy until a values layer turns the element on. That gives you two separate decisions in Git: "this element is available" and "these clusters run it".
 
@@ -59,8 +62,9 @@ stack:
 
 `enabled: false` is the off switch every element ships with. The whole of `stack/pipelines/values.yaml` is 31 lines: one Policy, `install`, and one operator, `openshift-pipelines`, which installs the package `openshift-pipelines-operator-rh` from channel `pipelines-1.21` into `openshift-operators`. The element's `README.md` lists the same in a table, generated from that file.
 
-== Turn Pipelines on for every lab cluster
+== Turn Pipelines on in the shared layer
 
+ifdef::aws_access_key_id[]
 `values/environments/lab.yaml` is the layer both the hub and `aws-sno-1` list in their fleet files. You created it empty in xref:06-build-a-cluster.adoc[Build a cluster]. Replace it:
 
 [source,bash,subs="attributes+"]
@@ -68,8 +72,32 @@ stack:
 cat > values/environments/lab.yaml <<'EOF'
 include::example$07/values/environments/lab.yaml[]
 EOF
-git add -A && git commit -m "feat: run OpenShift Pipelines on every lab cluster"
+git add -A && git commit -m "feat: run OpenShift Pipelines from the lab layer"
 ----
+endif::[]
+ifndef::aws_access_key_id[]
+So far every setting you made went into `values/clusters/{hub}.yaml`, which only the hub reads. A setting that every cluster in an environment should get goes into a shared layer instead: a file under `values/` that each cluster's fleet file lists. A cluster that lists the layer gets everything in it, with no change to its own file. This lab's is `values/environments/lab.yaml`. Create it with Pipelines turned on:
+
+[source,bash,subs="attributes+"]
+----
+mkdir -p values/environments
+cat > values/environments/lab.yaml <<'EOF'
+include::example$07/values/environments/lab.yaml[]
+EOF
+----
+
+A layer does nothing until a fleet file lists it. Add it to the hub's fleet file. Until now that file held only `revision: main`; it gains a `valueFiles` list with the lab layer as its only entry. Layers are read top to bottom and later ones win, and `values/clusters/{hub}.yaml` is read after every listed layer, so the hub's own settings still override the shared layer:
+
+[source,bash,subs="attributes+"]
+----
+cat > fleet/hubs/{hub}.yaml <<'EOF'
+include::example$07/hub/fleet/hubs/demo-hub.yaml[]
+EOF
+git add -A && git commit -m "feat: run OpenShift Pipelines from the lab layer"
+----
+
+NOTE: A `valueFiles` entry that names a missing file fails the validator with POLICY050 and POLICY052. Argo CD skips a missing values file without an error, so the validator is the only thing that catches it. You will make that mistake on purpose in xref:09-guardrails.adoc[module {m-guardrails}].
+endif::[]
 
 .values/environments/lab.yaml
 [source,yaml,subs="attributes+"]
@@ -84,7 +112,7 @@ Your branch holds two commits, the copy and the switch. Ship both in one pull re
 [source,bash,subs="attributes+"]
 ----
 git log --oneline main..
-ship "feat: run OpenShift Pipelines on every lab cluster"
+ship "feat: run OpenShift Pipelines from the lab layer"
 ----
 
 [source,text,subs="attributes+"]
@@ -92,10 +120,11 @@ ship "feat: run OpenShift Pipelines on every lab cluster"
 ...
 ok: no findings
 ...
-merged PR #...: feat: run OpenShift Pipelines on every lab cluster (...)
+merged PR #...: feat: run OpenShift Pipelines from the lab layer (...)
 ----
 
-The validator rendered every element for every fleet cluster, `aws-sno-1` included, before the merge. `aws-sno-1` is still building, and the validator has already checked its Pipelines render.
+ifdef::aws_access_key_id[The validator rendered every element for every fleet cluster, `aws-sno-1` included, before the merge. `aws-sno-1` is still building, and the validator has already checked its Pipelines render.]
+ifndef::aws_access_key_id[Before the merge, the validator rendered every element for the hub with its new `valueFiles` list, and checked that every file in that list exists.]
 
 == Watch it arrive
 
@@ -157,7 +186,9 @@ The OperatorPolicy is ACM's own object for OLM operators. PolicyStack writes it 
 Details: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/concepts/elements.md#the-install-policy[The install Policy,window=_blank].
 ====
 
+ifdef::aws_access_key_id[]
 `aws-sno-1` lists the same layer. When it joins the hub in xref:10-new-cluster.adoc[Meet your new cluster], it gets its own `pipelines-aws-sno-1` Application and `install-pipelines-aws-sno-1` Policy. There is nothing more to do for it.
+endif::[]
 
 == Use it
 
@@ -272,13 +303,15 @@ git diff
 +          - openshift-pipelines-operator-rh.v...  # the CSV running now: oc get csv -n openshift-operators
 ----
 
-The `pipelines` block lands under `stack:` after the `userMonitoring` block from module 05. The rest of the file, the launcher's guard and your settings from module 03, is unchanged.
+The `pipelines` block lands under `stack:` after the `userMonitoring` block from module {m-first-config}. The rest of the file, the launcher's guard and your settings from module {m-install}, is unchanged.
 
 `openshift-pipelines` is the key the element defines. A layer can change an operator the element declares but cannot add one, so a misspelt key fails the validator (POLICY032) before it reaches a cluster.
 
 [IMPORTANT]
 ====
-Where a pin lives decides who it holds back. In `values/clusters/{hub}.yaml` it applies to the hub only. In `lab.yaml` it would apply to `aws-sno-1` too, and any cluster reading the layer that runs a CSV not in the list goes NonCompliant with `ClusterServiceVersion (<csv>) is not an approved version`.
+Where a pin lives decides who it holds back. In `values/clusters/{hub}.yaml` it applies to the hub only.
+ifdef::aws_access_key_id[In `lab.yaml` it would apply to `aws-sno-1` too, and any cluster reading the layer that runs a CSV not in the list goes NonCompliant with `ClusterServiceVersion (<csv>) is not an approved version`.]
+ifndef::aws_access_key_id[In `lab.yaml` it would apply to every cluster that reads the layer, and any of them that runs a CSV not in the list goes NonCompliant with `ClusterServiceVersion (<csv>) is not an approved version`.]
 ====
 
 A pin for clusters that do not have the operator yet also sets `subscription.startingCSV`, because a new Subscription starts at the newest CSV in the channel and would never be approved if that is not in the list. The hub's Subscription already exists, so `versions` alone is enough here.
@@ -325,7 +358,9 @@ What a pin does from now on:
 
 * The hub stays on this CSV. When Red Hat ships the next one, the Policy stays Compliant and its message says `an InstallPlan to update to [<csv>] is available for approval`.
 * To upgrade, a pull request adds that CSV to `versions`. The reviewer sees exactly which build is approved, and `git log` records who approved it and when.
+ifdef::aws_access_key_id[]
 * `aws-sno-1` is not pinned. It follows the channel, as every cluster does by default.
+endif::[]
 
 The full rules, including bumping and unpinning, are in link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/operators.md[Operator versions,window=_blank].
 
@@ -379,9 +414,17 @@ After the next sync, `install-pipelines-{hub}` is Compliant again.
 | File | Lines | Result
 
 | `stack/pipelines/`, `stack/compliance/` | 1179, written by `ps add` | Two elements available to every cluster, both off
+ifdef::aws_access_key_id[]
 | `values/environments/lab.yaml` | +2 | OpenShift Pipelines installed on the hub, and on `aws-sno-1` as soon as it joins
+endif::[]
+ifndef::aws_access_key_id[]
+| `values/environments/lab.yaml` | +4 | A shared layer that turns on OpenShift Pipelines for every cluster that lists it
+| `fleet/hubs/{hub}.yaml` | +2 | The hub lists the lab layer, so OpenShift Pipelines is installed on the hub
+endif::[]
 | `values/clusters/{hub}.yaml` | +5 | The hub's Pipelines operator upgrades only through a pull request
 |===
 
-You typed one command and seven lines of YAML. ACM installed an operator, Argo CD created two Applications, and an upgrade policy now sits in Git where a reviewer can see it. You did not open OperatorHub, create a Subscription, or approve an InstallPlan by hand.
+ifdef::aws_access_key_id[You typed one command and seven lines of YAML.]
+ifndef::aws_access_key_id[You typed one command and eleven lines of YAML.]
+ACM installed an operator, Argo CD created two Applications, and an upgrade policy now sits in Git where a reviewer can see it. You did not open OperatorHub, create a Subscription, or approve an InstallPlan by hand.
 ****

@@ -1,4 +1,4 @@
-# Every cluster in the lab reads this layer: the hub and the clusters it builds.
+# Shared layer: every cluster that lists it in its fleet file gets these settings.
 stack:
   pipelines:
     enabled: true

@@ -1,8 +1,11 @@
 = Troubleshooting
+include::partial$modules.adoc[]
 
 Find what you see in the headings below. Each entry says what it means and what to do. Run every command in the Workstation tab, from `~/fleet` unless the entry says otherwise, logged in with `oc`.
 
-Most waits in this lab are normal. Argo CD reads Git on a timer, ACM evaluates Policies on a timer, and a cluster build takes most of an hour. Check the entries under <<waiting>> before you change anything.
+Most waits in this lab are normal. Argo CD reads Git on a timer and ACM evaluates Policies on a timer.
+ifdef::aws_access_key_id[A cluster build takes most of an hour.]
+Check the entries under <<waiting>> before you change anything.
 
 == The workstation
 
@@ -172,7 +175,8 @@ A merge reaches the clusters in three hops, each on its own timer:
 
 |ApplicationSet reads fleet files on `main`
 |Up to about 6 minutes. Only matters when a fleet file was added, removed or changed.
-|`oc get applications.argoproj.io -n openshift-gitops`: the `<element>-<cluster>` or `lifecycle-<cluster>` Application exists.
+ifdef::aws_access_key_id[|`oc get applications.argoproj.io -n openshift-gitops`: the `<element>-<cluster>` or `lifecycle-<cluster>` Application exists.]
+ifndef::aws_access_key_id[|`oc get applications.argoproj.io -n openshift-gitops`: the `<element>-<cluster>` Application exists.]
 
 |Application reads `stack/` and `values/` at the fleet file's `revision`
 |Up to about 3 minutes for a branch such as `main`.
@@ -180,7 +184,8 @@ A merge reaches the clusters in three hops, each on its own timer:
 
 |ACM copies the Policy to the cluster and evaluates it
 |Shortly after the Application syncs.
-|`oc get policies.policy.open-cluster-management.io -n local-cluster` (or `-n aws-sno-1`) lists it with a compliance state.
+ifdef::aws_access_key_id[|`oc get policies.policy.open-cluster-management.io -n local-cluster` (or `-n aws-sno-1`) lists it with a compliance state.]
+ifndef::aws_access_key_id[|`oc get policies.policy.open-cluster-management.io -n local-cluster` lists it with a compliance state.]
 |===
 
 Compare what Argo CD rendered with what you merged:
@@ -191,13 +196,24 @@ git rev-parse HEAD
 oc get applications.argoproj.io acm-{hub} -n openshift-gitops -o jsonpath='{.status.sync.revision}{"\n"}'
 ----
 
-If you do not want to wait, Argo CD has its own refresh mechanism; it is not a PolicyStack feature and changes nothing else. Ask the ApplicationSets to re-read the fleet files now (`policystack` creates the element Applications, `policystack-lifecycle` the `lifecycle-<cluster>` ones):
+If you do not want to wait, Argo CD has its own refresh mechanism; it is not a PolicyStack feature and changes nothing else.
+ifdef::aws_access_key_id[]
+Ask the ApplicationSets to re-read the fleet files now (`policystack` creates the element Applications, `policystack-lifecycle` the `lifecycle-<cluster>` ones):
 
 [source,bash,subs="attributes+"]
 ----
 oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
 oc annotate applicationset policystack-lifecycle -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
 ----
+endif::[]
+ifndef::aws_access_key_id[]
+Ask the ApplicationSet `policystack`, which creates the element Applications, to re-read the fleet files now:
+
+[source,bash,subs="attributes+"]
+----
+oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
+----
+endif::[]
 
 Ask one Application to re-read its revision now:
 
@@ -206,7 +222,9 @@ Ask one Application to re-read its revision now:
 oc annotate applications.argoproj.io <element>-<cluster> -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite
 ----
 
+ifdef::aws_access_key_id[]
 NOTE: A cluster whose fleet file pins `revision` to a tag, as `aws-sno-1` does in xref:11-change-control.adoc[Roll out a change safely], does not take changes merged to `main` until you move the pin. This is what the pin is for.
+endif::[]
 
 === The ApplicationSet reports an error
 
@@ -218,19 +236,23 @@ oc get applicationset policystack -n openshift-gitops \
   -o jsonpath='{.status.conditions[?(@.type=="ErrorOccurred")].message}{"\n"}'
 ----
 
+ifdef::aws_access_key_id[]
 Use `policystack-lifecycle` in place of `policystack` for a missing `lifecycle-aws-sno-1`.
 
-Right after the bootstrap in module 3, read `policystack-install` first. Until the pointer can read your repository, Application `policystack` and the ApplicationSet `policystack` do not exist, and the command above answers `NotFound`. See <<no-policystack-app>>.
+endif::[]
+Right after the bootstrap in module {m-install}, read `policystack-install` first. Until the pointer can read your repository, Application `policystack` and the ApplicationSet `policystack` do not exist, and the command above answers `NotFound`. See <<no-policystack-app>>.
 
 [cols="2,3"]
 |===
 |What you see |What to do
 
 |No error, nothing happens
-|The fleet file is not on `main`, or its name does not match. The hub reads `fleet/hubs/{hub}.yaml`; a managed cluster reads `fleet/<cluster>.yaml`. For a built cluster, `hub:` must be exactly `{hub}`. Check with `git log --oneline -1 origin/main \-- fleet/`.
+|The fleet file is not on `main`, or its name does not match. The hub reads `fleet/hubs/{hub}.yaml`; a managed cluster reads `fleet/<cluster>.yaml`.
+ifdef::aws_access_key_id[For a built cluster, `hub:` must be exactly `{hub}`.]
+Check with `git log --oneline -1 origin/main \-- fleet/`.
 
 |Authentication failed, or repository not found
-|Argo CD cannot read the repository. Check that the Secret `policystack-repo` in `openshift-gitops` exists and that its `url` is exactly `{git_repo}`: `oc get secret policystack-repo -n openshift-gitops -o jsonpath='{.data.url}' \| base64 -d`. If the token is wrong, create a new one with module 3's token block, changing the name `argocd` to one you have not used, such as `argocd-2`, then rerun the Secret block from xref:03-install.adoc[Install ACM and PolicyStack].
+|Argo CD cannot read the repository. Check that the Secret `policystack-repo` in `openshift-gitops` exists and that its `url` is exactly `{git_repo}`: `oc get secret policystack-repo -n openshift-gitops -o jsonpath='{.data.url}' \| base64 -d`. If the token is wrong, create a new one with module {m-install}'s token block, changing the name `argocd` to one you have not used, such as `argocd-2`, then rerun the Secret block from xref:03-install.adoc[Install ACM and PolicyStack].
 
 |A YAML error, a missing `revision`, or a revision that does not exist
 |Fix the fleet file and ship. Until then no cluster on this hub gets Application changes. `ship` runs the validator, which rejects all three, so this only happens to a change that bypassed `ship`.
@@ -268,7 +290,7 @@ oc get applicationset policystack-install -n openshift-gitops \
 |The pointer found no hub file. Either `fleet/hubs/{hub}.yaml` is not on `main`, or the pointer holds a different `hubName`. Check both: `git log --oneline -1 origin/main \-- fleet/hubs/{hub}.yaml` must print a commit, and `oc get applicationset policystack-install -n openshift-gitops -o jsonpath='{.spec.template.spec.source.helm.valuesObject}{"\n"}'` must show `"hubName":"{hub}"`. Push the file, or see <<wrong-bootstrap-values>>.
 
 |Authentication failed, or repository not found
-|Argo CD cannot read the repository. The Secret `policystack-repo` in `openshift-gitops` must exist, and its `url` must equal `{git_repo}` exactly: `oc get secret policystack-repo -n openshift-gitops -o jsonpath='{.data.url}' \| base64 -d`. If the token is wrong, create a new one with module 3's token block, changing the name `argocd` to one you have not used, such as `argocd-2`, then rerun the Secret block from xref:03-install.adoc[Install ACM and PolicyStack]. The pointer retries on its own.
+|Argo CD cannot read the repository. The Secret `policystack-repo` in `openshift-gitops` must exist, and its `url` must equal `{git_repo}` exactly: `oc get secret policystack-repo -n openshift-gitops -o jsonpath='{.data.url}' \| base64 -d`. If the token is wrong, create a new one with module {m-install}'s token block, changing the name `argocd` to one you have not used, such as `argocd-2`, then rerun the Secret block from xref:03-install.adoc[Install ACM and PolicyStack]. The pointer retries on its own.
 |===
 
 === Application `policystack` does not sync
@@ -320,6 +342,7 @@ oc patch applications.argoproj.io policystack-lab -n openshift-gitops --type mer
 
 Give Gitea a few minutes after the sync to start its database and create `{gitea_user}`. If the password is still empty after that, ask your lab administrator.
 
+ifdef::aws_access_key_id[]
 == Building `aws-sno-1`
 
 === NonCompliant and Degraded during the build
@@ -348,8 +371,8 @@ oc logs -n aws-sno-1 -l hive.openshift.io/install=true -c installer --tail=50
 
 A condition with `"status":"True"` means the install failed. PolicyStack builds with Hive's `installAttemptsLimit: 1`, so Hive does not retry, and a fix to the fleet file never reaches this ClusterDeployment. The usual causes in this lab, all of which the validator cannot see:
 
-* `baseDomain` has a leading dot, or is not your AWS order's `sandboxNNNN.opentlc.com`.
-* The AWS keys in the Secret `aws` are wrong.
+* `baseDomain` in `fleet/aws-sno-1.yaml` is not your sandbox's Route 53 domain, `{aws_route53_domain}` without a leading dot.
+* The Secret `aws` does not hold the AWS keys this guide shows, for example because the command was edited.
 * The AWS account ran out of a quota. The installer log names it.
 
 Recover by destroying the failed cluster and building it again under the same name:
@@ -361,23 +384,30 @@ Recover by destroying the failed cluster and building it again under the same na
 ----
 oc get policies.policy.open-cluster-management.io -n pstack absent-lifecycle-aws-sno-1 -w
 ----
-. Fix the cause. For `baseDomain`, edit the fleet file. For the AWS keys, delete the Secret (`oc delete secret aws -n hive-credentials`) and create it again as in xref:06-build-a-cluster.adoc[Build a cluster].
+. Fix the cause. For `baseDomain`, edit the fleet file. For the keys, delete the Secret (`oc delete secret aws -n hive-credentials`) and create it again as in xref:06-build-a-cluster.adoc[Build a cluster].
 . Remove the `state: absent` line, commit the fix with it, and ship. The build starts fresh.
 
 For a short while after the rebuild merges, `present-credentials-aws-sno-1` can report `because it is being terminated`: Namespace `aws-sno-1` from the destroy is still going away. It clears on its own once `oc get ns aws-sno-1` returns NotFound.
 
-If the AWS keys were wrong, the destroy itself can stall at the `destroyed` step, because Hive needs working keys to clean up AWS. The destroy no longer copies the credential, so put the right keys straight into the copy in the cluster's namespace:
+If the Secret held other keys, the destroy itself can stall at the `destroyed` step, because Hive needs working keys to clean up AWS. The destroy no longer copies the credential, so put the keys this guide shows straight into the copy in the cluster's namespace:
 
 [source,bash,subs="attributes+"]
 ----
-read -rp 'AWS access key ID: ' AWS_KEY; read -rsp 'AWS secret access key: ' AWS_SECRET; echo
-oc set data secret/aws-sno-1-creds -n aws-sno-1 aws_access_key_id="$AWS_KEY" aws_secret_access_key="$AWS_SECRET"
+oc set data secret/aws-sno-1-creds -n aws-sno-1 aws_access_key_id='{aws_access_key_id}' aws_secret_access_key='{aws_secret_access_key}'
 ----
 
+If the keys this guide shows no longer work, nothing in this lab can fix that. Ask your lab administrator.
+
 The full list of lifecycle failures is in the link:{ps_docs}/reference/lifecycle/#troubleshooting[lifecycle reference,window=_blank].
+endif::[]
 
 == Starting over on a new environment
 
-Not supported. Your repository lives in this cluster's Gitea, and everything PolicyStack set up lives on this hub, so both end with the lab order. A new order gets a new cluster, a new Gitea, and a new AWS account with a different domain. Start again at xref:01-workstation.adoc[Your workstation].
+Not supported. Your repository lives in this cluster's Gitea, and everything PolicyStack set up lives on this hub, so both end with the lab order.
+ifdef::aws_access_key_id[A new order gets a new cluster, a new Gitea, and a new AWS sandbox with a different domain.]
+ifndef::aws_access_key_id[A new order gets a new cluster and a new Gitea.]
+Start again at xref:01-workstation.adoc[Your workstation].
 
-WARNING: Destroy `aws-sno-1` (xref:15-destroy.adoc[module 15]) before either order ends. If the hub goes first, nothing is left to destroy the cluster, and it keeps running in AWS, and costing money, until the AWS order retires and RHDP wipes the account. If the AWS order goes first, its keys stop working and the destroy cannot finish.
+ifdef::aws_access_key_id[]
+WARNING: Destroy `aws-sno-1` (xref:15-destroy.adoc[module {m-destroy}]) before the lab order ends. Hive needs the hub and the sandbox's AWS keys to delete what it built, and both go away with the order.
+endif::[]

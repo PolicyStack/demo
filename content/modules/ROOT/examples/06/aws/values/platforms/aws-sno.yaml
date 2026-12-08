@@ -6,7 +6,7 @@ install:
   hive:
     platform:
       aws:
-        region: us-east-2
+        region: $REGION
     installConfig:
       controlPlane:
         name: master
@@ -16,7 +16,7 @@ install:
           aws:
             type: m6i.2xlarge
             zones:
-              - us-east-2a
+              - ${REGION}a
       compute:
         - name: worker
           architecture: amd64
@@ -24,4 +24,4 @@ install:
           platform:
             aws:
               zones:
-                - us-east-2a
+                - ${REGION}a
