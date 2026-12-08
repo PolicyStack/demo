@@ -11,3 +11,7 @@ view_switcher:
 tabs:
   - name: Workstation
     url: 'https://workstation-workstation.${DOMAIN}'
+  - name: Gitea
+    url: 'https://gitea-gitea.${DOMAIN}'
+  - name: ArgoCD
+    url: 'https://openshift-gitops-server-openshift-gitops.${DOMAIN}'
