@@ -80,7 +80,7 @@ The lab takes about 5 hours. The AWS build runs in the background from module 06
 
 * *Left:* this guide. Copy each command from it into the terminal.
 * *Right:* the *Workstation* tab, a bash terminal as `lab-user`, running in a pod on the hub. Your home directory is kept if the terminal restarts, and reloading the page reconnects to the same session, so running commands keep running. Scroll with the mouse wheel. If you want more room, open it in its own browser tab: link:{workstation_url}[Workstation,window=_blank].
-* *Consoles:* the OpenShift console, Gitea and Argo CD refuse to load inside this page. The guide links to them, and each link opens a new browser tab:
+* *Consoles:* the OpenShift console, Gitea and Argo CD refuse to load inside this page. Their tabs next to *Workstation*, and the links in the guide, open them in a new browser tab:
 ** link:{openshift_console_url}[OpenShift console,window=_blank]: log in with the administrator account that module 01 shows you how to read in the Workstation tab. It is also on your lab order's details page in the Red Hat Demo Platform.
 ** link:{gitea_url}[Gitea,window=_blank]: your Git server. You read your password and create the repository in module 02.
 ** link:{argocd_url}[Argo CD,window=_blank]: log in with your OpenShift account.
