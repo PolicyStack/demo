@@ -163,8 +163,8 @@ The two new lines turn the two elements on. Every element ships off, so this is 
 stays as it was: the Policies render with `availabilityConfig` and `operatorGroup.name` from module 03, and `instance`
 and `link` keep two of the `gitops` element's three Policies off. Only `install` remains.
 
-The hub reads this file last without its fleet file listing it, so no fleet file changes. `aws-sno-1` never reads it,
-so `aws-sno-1` is not affected.
+The hub reads this file last without its fleet file listing it, so no fleet file changes. `hcp-1` never reads it: its
+own file is `values/clusters/hcp-1.yaml`, so `hcp-1` is not affected.
 
 Commit and ship:
 
@@ -309,8 +309,8 @@ running, unmanaged again, and an unpinned operator keeps upgrading along its cha
 |File |Lines |Result
 
 |`values/clusters/{hub}.yaml`
-|+2 (34 in all)
-|Three Policies now manage ACM, GitOps and the MultiClusterHub from Git. Nothing was reinstalled and `aws-sno-1`
+|+2 (50 in all)
+|Three Policies now manage ACM, GitOps and the MultiClusterHub from Git. Nothing was reinstalled and `hcp-1`
 did not change.
 |===
 ****

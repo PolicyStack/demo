@@ -1,0 +1,4 @@
+# Values for hcp-1 only, read after every layer its fleet file lists.
+stack:
+  compliance:
+    enabled: false  # the element does not set up the scan for hosted clusters

@@ -109,13 +109,14 @@ jobs:
               ManagedClusterSetBinding/global Placement/global | sort) \
             <(chart | yq -N '.kind + "/" + .metadata.name' | sort)
 
-          # The values the learner's unquoted heredocs expand ($VERSION, ${VERSION%.*}, $CSV).
-          export VERSION=4.20.8 BASE_DOMAIN=sandbox1234.opentlc.com CSV=openshift-pipelines-operator-rh.v1.21.0
+          # The values the learner's unquoted heredocs expand ($VERSION, ${VERSION%.*}, $LB_RANGE, $CSV).
+          export VERSION=4.20.8 LB_RANGE=$(attr lb_range) CSV=openshift-pipelines-operator-rh.v1.21.0
           render() { if grep -q '\$' "$1"; then eval "cat <<EOF"$'\n'"$(<"$1")"$'\n'EOF; else cat "$1"; fi; }
           for d in "$ex"/*/; do
             n=$(basename "$d")
             echo "::group::examples/$n"
             git switch -q -c "lab-$n"
+            [ "$n" != 06a ] || mise run ps -- add virtualization metallb
             [ "$n" != 07 ] || mise run ps -- add pipelines compliance
             [ ! -f "$d/edit.sh" ] || bash -euo pipefail "$d/edit.sh"
             for src in "$d"**/*.yaml; do
@@ -132,6 +133,10 @@ jobs:
               "values/clusters/$HUB.yaml" > /dev/null
             # The handover's two lines survive module 14's edit.
             case $n in 12 | 14) yq -e '.stack.acm.enabled and .stack.gitops.enabled' "values/clusters/$HUB.yaml" > /dev/null ;; esac
+            # The hub keeps hosting hcp-1 through module 14's edit.
+            case $n in 06a | 07 | 08a | 08b | 12 | 14)
+              yq -e '.stack.virtualization.enabled and .stack.metallb.policies.addressing.enabled' "values/clusters/$HUB.yaml" > /dev/null ;;
+            esac
             if [ "$n" = 03 ]; then
               # Module 03 only adds lines to the file the launcher wrote: a deleted line means the
               # launcher's text changed, and examples/03 must copy it again.

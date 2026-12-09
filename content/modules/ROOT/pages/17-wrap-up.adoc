@@ -1,8 +1,8 @@
 = What you did
 :page-duration: 5
-:lab-prs: 16
-ifeval::["{ps_start_version}" != "{ps_version}"]
 :lab-prs: 17
+ifeval::["{ps_start_version}" != "{ps_version}"]
+:lab-prs: 18
 endif::[]
 
 You configured two OpenShift clusters, built one of them and destroyed it again, and every change went through Git. This page counts what you typed against what it caused, and lists where to go next.
@@ -36,34 +36,34 @@ Line counts are the lines you wrote or changed in your repository. Files and lin
 | User workload monitoring on the hub, reported by `config-user-monitoring-{hub}` and `ready-user-monitoring-{hub}`. ACM put back a setting you removed by hand.
 
 | xref:06-build-a-cluster.adoc[06]
-| `values/environments/lab.yaml`, two lines in `fleet/hubs/{hub}.yaml`, `values/platforms/aws-sno.yaml`, `fleet/aws-sno-1.yaml`. The AWS keys went into a Secret with `oc`, never into Git.
-| 2 + 2 + 27 + 10
-| Policy `present-lifecycle-aws-sno-1` had Hive build a single-node OpenShift cluster on AWS and join it to ACM.
+| `mise run ps \-- add virtualization metallb` and `values/clusters/{hub}.yaml` in one PR. Then `values/environments/lab.yaml`, two lines in `fleet/hubs/{hub}.yaml`, `values/platforms/kubevirt.yaml` and `fleet/hcp-1.yaml` in a second. The pull secret and SSH key went into a Secret with `oc`, never into Git, and one `oc patch` let the hub's router serve wildcard routes.
+| 16 + 2 + 2 + 12 + 7
+| OpenShift Virtualization and MetalLB on the hub, reported by five Policies. Policy `present-lifecycle-hcp-1` had HyperShift build `hcp-1` on the hub, its control plane as pods and its two workers as VMs, and the hypershift-addon joined it to ACM.
 
 | xref:07-operators.adoc[07]
 | `mise run ps \-- add pipelines compliance`, `values/environments/lab.yaml`, then a version pin in `values/clusters/{hub}.yaml`
 | 2 + 5
-| OpenShift Pipelines on the hub, and on `aws-sno-1` when it joined. Pipelines upgrades on the hub now wait for a PR.
+| OpenShift Pipelines on the hub, and on `hcp-1` when it joined. Pipelines upgrades on the hub now wait for a PR.
 
 | xref:08-compliance.adoc[08]
-| `values/environments/lab.yaml`, twice
-| 6 + 2
-| The Compliance Operator and a CIS scan on every lab cluster, three Policies reporting the result, and one finding waived with its reason in Git.
+| `values/environments/lab.yaml`, twice, and `values/clusters/hcp-1.yaml`
+| 6 + 4 + 2
+| The Compliance Operator and a CIS scan on every lab cluster but `hcp-1`, three Policies reporting the result, and one finding waived with its reason in Git. One 4-line file kept the scan off the hosted cluster.
 
 | xref:09-guardrails.adoc[09]
 | Four deliberate mistakes, none merged
 | 0
-| The validator refused each one, naming the rule and the file and line: POLICY035, POLICY034, POLICY050, POLICY050 with POLICY052.
+| The validator refused each one, naming the rule and the file and line: POLICY035, POLICY034, POLICY050, POLICY050 with POLICY052. POLICY055 warned twice what the fleet-file edits would do to `hcp-1`.
 
 | xref:10-new-cluster.adoc[10]
 | Nothing
 | 0
-| `aws-sno-1` arrived with Pipelines and the compliance scan already configured from `values/environments/lab.yaml`.
+| `hcp-1` arrived with Pipelines already configured from `values/environments/lab.yaml`, and without the CIS scan, as `values/clusters/hcp-1.yaml` says.
 
 | xref:11-change-control.adoc[11]
-| Two tags, `revision:` in `fleet/aws-sno-1.yaml` four times, a second waiver in `values/environments/lab.yaml`
-| 5 (4 pin moves, 1 waiver)
-| The hub took the waiver at once. `aws-sno-1` took it only when its pin moved, and lost it when the pin moved back.
+| Two tags, `revision:` in `fleet/hcp-1.yaml` four times, `default.severity: high` for `pipelines` in `values/environments/lab.yaml`
+| 6 (4 pin moves, 2 severity lines)
+| The hub's Pipelines Policies took severity `high` at once. `hcp-1` took it only when its pin moved, and lost it when the pin moved back.
 
 | xref:12-handover.adoc[12]
 | `enabled: true` for `acm` and `gitops` in `values/clusters/{hub}.yaml`
@@ -89,9 +89,9 @@ endif::[]
 | Argo CD removed the pipelines Policies for both clusters. The operator stayed installed, because removal leaves cluster objects in place by default.
 
 | xref:15-destroy.adoc[15]
-| `state: absent` in `fleet/aws-sno-1.yaml`, then the file deleted
+| `state: absent` in `fleet/hcp-1.yaml`, then that file and `values/clusters/hcp-1.yaml` deleted
 | 1
-| Policy `absent-lifecycle-aws-sno-1` detached the cluster from ACM and had Hive delete everything it built in AWS.
+| Policy `absent-lifecycle-hcp-1` detached the cluster from ACM and had HyperShift delete its control plane and worker VMs from the hub.
 
 | xref:16-teardown.adoc[16]
 | `oc delete`, pointer first (optional)
@@ -101,19 +101,19 @@ endif::[]
 
 == The totals
 
-* *Five files, 87 lines of YAML, 14 of them written by the launcher.* After module 12 they held the whole configuration of both clusters, including how to build one of them. Not counting the optional steps, you typed or changed 79 lines in {lab-prs} pull requests, and `ship` validated every one before it merged.
-* *One layer, every cluster.* `values/environments/lab.yaml` configured the hub and `aws-sno-1` together. The new cluster needed no step of its own after it joined.
-* *A cluster is a file.* A 10-line fleet file and a 27-line platform layer built a cluster on AWS. One added line destroyed it.
+* *Six files, 90 lines of YAML, 14 of them written by the launcher.* After module 12 they held the whole configuration of both clusters, including how to build one of them. Not counting the optional steps, you typed or changed 82 lines in {lab-prs} pull requests, and `ship` validated every one before it merged.
+* *One layer, every cluster.* `values/environments/lab.yaml` configured the hub and `hcp-1` together, and a 4-line file of its own kept one element off `hcp-1`. The new cluster needed no step of its own after it joined.
+* *A cluster is a file.* Once 16 lines had prepared the hub to host it, a 7-line fleet file and a 12-line platform layer built a cluster on the hub. One added line destroyed it.
 * *Every change was a commit, checked before the merge.* `git log` holds who changed what, when and why. Run `git log --oneline` in `~/fleet` to read the whole lab back as commits.
 
 == What PolicyStack did not need
 
-No controller of its own:: You applied one object by hand, the ApplicationSet `policystack-install`. Its Application `policystack` synced the rest of `install/` from your repository, 11 objects on the hub in all: a Namespace, a ClusterRole and its binding, three ApplicationSets, the Application, a GitOpsCluster, a Placement and two ManagedClusterSetBindings. None of them runs a pod. OpenShift GitOps rendered the Policies, ACM applied them, and Hive, part of ACM's multicluster engine, built and deleted the cluster. All three are Red Hat products.
-No scripts on the clusters:: The elements you used render only ACM Policies, and none of them creates a Job, CronJob or script. The only jobs in the lab were Hive's own: the pods it ran on the hub to read the release image, install the cluster and uninstall it, started from the ClusterDeployment the lifecycle Policy created.
-No console clicks to configure anything:: You opened the consoles to log in and to look. Every change was a file in Git, so it can be reviewed, repeated on the next cluster and reverted.
+No controller of its own:: You applied one object by hand, the ApplicationSet `policystack-install`. Its Application `policystack` synced the rest of `install/` from your repository, 11 objects on the hub in all: a Namespace, a ClusterRole and its binding, three ApplicationSets, the Application, a GitOpsCluster, a Placement and two ManagedClusterSetBindings. None of them runs a pod. OpenShift GitOps rendered the Policies, ACM applied them, and HyperShift, part of ACM's multicluster engine, built and deleted the cluster on OpenShift Virtualization. All of them are Red Hat products.
+No scripts on the clusters:: The elements you used render only ACM Policies, and none of them creates a Job, CronJob or script. The build itself was HyperShift's work: it started the control plane pods and the worker VMs from the HostedCluster and NodePool the lifecycle Policy created, and removed them when the HostedCluster was deleted.
+No console clicks to configure anything:: You opened the consoles to log in and to look. Apart from two Secrets, the repository token in module 03 and the build credential in module 06, and the wildcard-route `oc patch` in module 06, every change was a file in Git, so it can be reviewed, repeated on the next cluster and reverted.
 No bot or hosted service:: PolicyStack changes in your repository only when you run `mise run ps \-- update` and merge the result.
 
-IMPORTANT: If you skipped xref:15-destroy.adoc[Destroy the cluster], `aws-sno-1` is still running and the AWS account is still being charged. Destroy it before the hub or the AWS order retires: Hive needs both to delete what it built.
+NOTE: If you skipped xref:15-destroy.adoc[Destroy the cluster], `hcp-1` still runs on the hub: its control plane pods and two worker VMs use the hub's CPU, memory and storage until you destroy it or the lab order retires.
 
 == Next steps
 
@@ -134,5 +134,5 @@ link:https://github.com/PolicyStack/PolicyStack[PolicyStack on GitHub,window=_bl
 
 .What you did
 ****
-No files changed. Across the lab, {lab-prs} pull requests and 87 lines of YAML in five files built, configured and destroyed a cluster, configured the hub, and left every change in `git log`.
+No files changed. Across the lab, {lab-prs} pull requests and 90 lines of YAML in six files built, configured and destroyed a cluster, configured the hub, and left every change in `git log`.
 ****

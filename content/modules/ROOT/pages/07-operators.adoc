@@ -1,12 +1,12 @@
 = Add operators
 
-So far the hub runs one element, user-monitoring, and it installs nothing: it changes a ConfigMap. Most real configuration starts with an operator. In this module you add two new elements to your repository, turn on OpenShift Pipelines for every lab cluster with two lines in the shared layer, run a pipeline on the hub, and then pin the operator's version so it upgrades only when a pull request says so.
+So far every element you turned on runs on the hub alone: user-monitoring since module 05, and virtualization and metallb, which you added in xref:06-build-a-cluster.adoc[Build a cluster] to host `hcp-1`. In this module you add two more elements, turn on OpenShift Pipelines for every lab cluster with two lines in the shared layer, run a pipeline on the hub, and then pin the operator's version so it upgrades only when a pull request says so.
 
 Time: about 25 minutes, most of it waiting for the operator to install.
 
 == The model: add, then enable
 
-Your repository holds only the elements you picked in module 02. Getting a new one is a copy from the PolicyStack release your repository is on, done by the same launcher that created the repository: `mise run ps \-- add <element>`. It copies `stack/<element>/` and commits it. You review that commit like any other.
+Your repository holds the elements you picked in module 02 and the two you added in module 06. Getting a new one is a copy from the PolicyStack release your repository is on, done by the same launcher that created the repository: `mise run ps \-- add <element>`. It copies `stack/<element>/` and commits it. You review that commit like any other. This is the command you ran in module 06 for `virtualization` and `metallb`; this module looks at what it does.
 
 A copied element changes nothing on any cluster. Every element ships with `enabled: false`, so Argo CD gets one more Application per cluster, and that Application renders no Policy until a values layer turns the element on. That gives you two separate decisions in Git: "this element is available" and "these clusters run it".
 
@@ -61,7 +61,7 @@ stack:
 
 == Turn Pipelines on for every lab cluster
 
-`values/environments/lab.yaml` is the layer both the hub and `aws-sno-1` list in their fleet files. You created it empty in xref:06-build-a-cluster.adoc[Build a cluster]. Replace it:
+`values/environments/lab.yaml` is the layer both the hub and `hcp-1` list in their fleet files. You created it empty in xref:06-build-a-cluster.adoc[Build a cluster]. Replace it:
 
 [source,bash,subs="attributes+"]
 ----
@@ -95,7 +95,7 @@ ok: no findings
 merged PR #...: feat: run OpenShift Pipelines on every lab cluster (...)
 ----
 
-The validator rendered every element for every fleet cluster, `aws-sno-1` included, before the merge. `aws-sno-1` is still building, and the validator has already checked its Pipelines render.
+The validator rendered every element for every fleet cluster, `hcp-1` included, before the merge. `hcp-1` is most likely still building, and the validator has already checked its Pipelines render.
 
 == Watch it arrive
 
@@ -122,6 +122,8 @@ Argo CD polls Git every few minutes. To make the ApplicationSet read the reposit
 oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
 ----
 ====
+
+If `hcp-1` has already joined the hub, `compliance-hcp-1` and `pipelines-hcp-1` are listed too.
 
 `compliance-{hub}` renders nothing yet. `pipelines-{hub}` renders one Policy, `install-pipelines-{hub}`, into `pstack`. ACM copies it into the hub's cluster namespace, `local-cluster`, and enforces it. Watch it until it is Compliant, then press kbd:[Ctrl+C]:
 
@@ -157,7 +159,7 @@ The OperatorPolicy is ACM's own object for OLM operators. PolicyStack writes it 
 Details: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/concepts/elements.md#the-install-policy[The install Policy,window=_blank].
 ====
 
-`aws-sno-1` lists the same layer. When it joins the hub in xref:10-new-cluster.adoc[Meet your new cluster], it gets its own `pipelines-aws-sno-1` Application and `install-pipelines-aws-sno-1` Policy. There is nothing more to do for it.
+`hcp-1` lists the same layer. When it joins the hub, which you check in xref:10-new-cluster.adoc[Meet your new cluster], it gets its own `pipelines-hcp-1` Application and `install-pipelines-hcp-1` Policy. There is nothing more to do for it.
 
 == Use it
 
@@ -261,10 +263,10 @@ git diff
 [source,text,subs="attributes+"]
 ----
 ...
-@@ -25,3 +25,8 @@ stack:
-         storage: 10Gi
-       thanosRuler:
-         storage: 5Gi
+@@ -41,3 +41,8 @@ stack:
+     policies:
+       addressing:
+         enabled: true
 +  pipelines:
 +    operatorPolicies:
 +      openshift-pipelines:
@@ -272,13 +274,13 @@ git diff
 +          - openshift-pipelines-operator-rh.v...  # the CSV running now: oc get csv -n openshift-operators
 ----
 
-The `pipelines` block lands under `stack:` after the `userMonitoring` block from module 05. The rest of the file, the launcher's guard and your settings from module 03, is unchanged.
+The `pipelines` block lands at the end of `stack:`, after the `metallb` block from module 06. Everything above it is unchanged.
 
 `openshift-pipelines` is the key the element defines. A layer can change an operator the element declares but cannot add one, so a misspelt key fails the validator (POLICY032) before it reaches a cluster.
 
 [IMPORTANT]
 ====
-Where a pin lives decides who it holds back. In `values/clusters/{hub}.yaml` it applies to the hub only. In `lab.yaml` it would apply to `aws-sno-1` too, and any cluster reading the layer that runs a CSV not in the list goes NonCompliant with `ClusterServiceVersion (<csv>) is not an approved version`.
+Where a pin lives decides who it holds back. In `values/clusters/{hub}.yaml` it applies to the hub only. In `lab.yaml` it would apply to `hcp-1` too, and any cluster reading the layer that runs a CSV not in the list goes NonCompliant with `ClusterServiceVersion (<csv>) is not an approved version`.
 ====
 
 A pin for clusters that do not have the operator yet also sets `subscription.startingCSV`, because a new Subscription starts at the newest CSV in the channel and would never be approved if that is not in the list. The hub's Subscription already exists, so `versions` alone is enough here.
@@ -325,7 +327,7 @@ What a pin does from now on:
 
 * The hub stays on this CSV. When Red Hat ships the next one, the Policy stays Compliant and its message says `an InstallPlan to update to [<csv>] is available for approval`.
 * To upgrade, a pull request adds that CSV to `versions`. The reviewer sees exactly which build is approved, and `git log` records who approved it and when.
-* `aws-sno-1` is not pinned. It follows the channel, as every cluster does by default.
+* `hcp-1` is not pinned. It follows the channel, as every cluster does by default.
 
 The full rules, including bumping and unpinning, are in link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/operators.md[Operator versions,window=_blank].
 
@@ -379,7 +381,7 @@ After the next sync, `install-pipelines-{hub}` is Compliant again.
 | File | Lines | Result
 
 | `stack/pipelines/`, `stack/compliance/` | 1179, written by `ps add` | Two elements available to every cluster, both off
-| `values/environments/lab.yaml` | +2 | OpenShift Pipelines installed on the hub, and on `aws-sno-1` as soon as it joins
+| `values/environments/lab.yaml` | +2 | OpenShift Pipelines installed on the hub, and on `hcp-1` as soon as it joins
 | `values/clusters/{hub}.yaml` | +5 | The hub's Pipelines operator upgrades only through a pull request
 |===
 

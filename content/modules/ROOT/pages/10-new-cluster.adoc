@@ -1,90 +1,130 @@
 = Meet your new cluster
 
-In xref:06-build-a-cluster.adoc[Build a cluster] you merged one PR, and the hub started building `aws-sno-1` on AWS. Since then you added Pipelines and a CIS scan to `values/environments/lab.yaml` and waived a rule. You never mentioned `aws-sno-1` in any of those changes.
+In xref:06-build-a-cluster.adoc[Build a cluster] you merged two PRs: the first prepared the hub, the second started it building `hcp-1` as a hosted cluster on its own OpenShift Virtualization. Since then you added Pipelines and a CIS scan to `values/environments/lab.yaml`, turned the scan off for `hcp-1` in its own values file, and waived a rule. You never edited `fleet/hcp-1.yaml` again.
 
-This module checks what the hub did with them: the cluster is built, it joined ACM, and it already runs everything `lab.yaml` asks for. You change nothing here; you only look.
+This module checks what the hub did with those changes: the cluster is built, it joined ACM, and it runs what `lab.yaml` asks for, minus what `values/clusters/hcp-1.yaml` turns off. You change nothing here; you only look.
 
 Time: about 15 minutes, once the build has finished.
 
 == How a built cluster gets its configuration
 
-The cluster's fleet file does two jobs. Application `lifecycle-aws-sno-1` reads its `hub`, `version` and `install` keys to build the cluster. Once the cluster exists, the same file gives it Day-2 configuration (the element Policies that configure a running cluster), exactly as it does for the hub:
+The cluster's fleet file does two jobs. Application `lifecycle-hcp-1` reads its `hub`, `version` and `install` keys to build the cluster. Once the cluster exists, the same file gives it Day-2 configuration (the element Policies that configure a running cluster), exactly as it does for the hub:
 
-. Policy `present-lifecycle-aws-sno-1` turns Compliant when Hive reports the install done (ClusterDeployment `spec.installed: true`).
-. ACM imports the cluster through the ManagedCluster that the same Policy created. Once the cluster reports in, ACM labels it with its `clusterID`.
-. The GitOpsCluster from the PolicyStack install chart writes an Argo CD cluster secret for it. That secret is only an entry in the ApplicationSets' list of clusters: Argo CD never connects to `aws-sno-1`.
-. ApplicationSet `policystack` pairs that secret with `fleet/aws-sno-1.yaml` and creates one Application per directory under `stack/`, named `<element>-aws-sno-1`, rendered with the fleet file's `valueFiles`.
-. Each Application writes Policies into namespace `pstack` on the hub. ACM copies them into namespace `aws-sno-1` on the hub, and ACM's agent on `aws-sno-1` applies them.
+. Policy `present-lifecycle-hcp-1` turns Compliant when HyperShift reports the control plane and every NodePool at the fleet file's `version`.
+. ACM's hypershift-addon imports the hosted cluster on its own: it creates ManagedCluster `hcp-1` and runs the cluster's ACM agent, the klusterlet, on the hub. PolicyStack creates no ManagedCluster for a hosted cluster. Once the cluster reports in, ACM labels it with its `clusterID`.
+. The GitOpsCluster from the PolicyStack install chart writes an Argo CD cluster secret for it. That secret is only an entry in the ApplicationSets' list of clusters: Argo CD never connects to `hcp-1`.
+. ApplicationSet `policystack` pairs that secret with `fleet/hcp-1.yaml` and creates one Application per directory under `stack/`, named `<element>-hcp-1`, rendered with the fleet file's `valueFiles` and then `values/clusters/hcp-1.yaml`.
+. Each Application writes Policies into namespace `pstack` on the hub. ACM copies them into namespace `hcp-1` on the hub, and ACM's agents for `hcp-1` apply them to the cluster.
 
-Steps 2 to 5 involve no command, no script and no console click. The `clusterID` label in step 2 is the gate: a cluster that is still installing has no `clusterID`, so it gets no Day-2 Applications.
+Steps 2 to 5 involve no command, no script and no console click. The `clusterID` label in step 2 is the gate: a cluster that is still building has no `clusterID`, so it gets no Day-2 Applications.
 
 == Check that the build finished
 
 [source,bash,subs="attributes+"]
 ----
-oc get policies.policy.open-cluster-management.io -n pstack present-lifecycle-aws-sno-1
-oc get clusterdeployment -n aws-sno-1
+oc get policies.policy.open-cluster-management.io -n pstack present-lifecycle-hcp-1
+oc get hostedcluster,nodepool -n clusters
 ----
 
-The Policy reads `Compliant`, and the ClusterDeployment's `PROVISIONSTATUS` column reads `Provisioned`.
+The Policy reads `Compliant`. The HostedCluster `hcp-1` shows your version, `PROGRESS` `Completed` and `AVAILABLE` `True`. The NodePool `hcp-1-workers` reports 2 current nodes at the same version.
 
 [IMPORTANT]
 ====
-Counted from your `ship` in module 06, a build normally takes about 70 minutes before this module has anything to show: up to 6 minutes until `lifecycle-aws-sno-1` appears, about 45 minutes of Hive install, then 10 to 15 minutes of import and Day-2 configuration. Module 06's table has the stages.
+Counted from your `ship` in module 06, a build normally takes about 30 to 40 minutes: up to 6 minutes until `lifecycle-hcp-1` appears, a few minutes for the steps before the HostedCluster, 15 to 20 minutes for the control plane and the two worker VMs, then 10 to 15 minutes of import and Day-2 configuration. Module 06's table has the stages.
 
-If the Policy is still NonCompliant, the build is still running or it failed. To see how far it has got, read each step's last message, as in module 06:
+If the Policy is still NonCompliant, the build is still running or it is stuck. To see how far it has got, read each step's last message, as in module 06:
 
 [source,bash,subs="attributes+"]
 ----
-oc get policies.policy.open-cluster-management.io -n local-cluster pstack.present-lifecycle-aws-sno-1 \
+oc get policies.policy.open-cluster-management.io -n local-cluster pstack.present-lifecycle-hcp-1 \
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}\{end}'
 ----
 
-`present-ready-aws-sno-1` with `Waiting for ...` means Hive is still installing. Only modules 11, 14 and 15 need `aws-sno-1`. While it finishes, do xref:12-handover.adoc[Hand ACM and GitOps to PolicyStack] and xref:13-update.adoc[Keep PolicyStack current], then come back to this module and xref:11-change-control.adoc[Roll out a change safely], and continue with module 14.
+`present-ready-hcp-1` with `Waiting for the control plane and every NodePool to reach version` means HyperShift is still working. Only modules 11, 14 and 15 need `hcp-1`. While it finishes, do xref:12-handover.adoc[Hand ACM and GitOps to PolicyStack] and xref:13-update.adoc[Keep PolicyStack current], then come back to this module and xref:11-change-control.adoc[Roll out a change safely], and continue with module 14.
 
-A ClusterDeployment condition `ProvisionStopped` means the install failed and will not retry. The fix is to destroy the cluster and build it again under the same name: about 20 minutes for the destroy plus about an hour for the rebuild, roughly 80 minutes in all. Your AWS order must still be active for both, because Hive needs its keys to clean up AWS as well as to build. The steps are in xref:troubleshooting.adoc[Troubleshooting].
+If nothing has moved for more than 30 minutes, xref:troubleshooting.adoc[Troubleshooting] has the checks.
 ====
+
+== What runs where
+
+A hosted cluster is split across two places on the hub. Its control plane runs as ordinary pods in namespace `clusters-hcp-1`. Its workers are OpenShift Virtualization VMs in the same namespace:
+
+[source,bash,subs="attributes+"]
+----
+oc get pods -n clusters-hcp-1
+oc get vm -n clusters-hcp-1
+----
+
+The pods include `etcd`, `kube-apiserver` and the other control plane components, one copy of each because `values/platforms/kubevirt.yaml` sets `controllerAvailabilityPolicy: SingleReplica`. The two VMs are the NodePool's workers, both `Running`. `hcp-1` has no control plane nodes of its own.
 
 == The cluster joined ACM
 
 [source,bash,subs="attributes+"]
 ----
-oc get managedcluster aws-sno-1 -L clusterID,openshiftVersion
+oc get managedcluster hcp-1 -L clusterID,openshiftVersion
 ----
 
 Look for three things:
 
-* `JOINED` and `AVAILABLE` are both `True`: ACM's agent on `aws-sno-1` reports to the hub.
+* `JOINED` and `AVAILABLE` are both `True`: ACM's agent for `hcp-1` reports to the hub.
 * `CLUSTERID` holds a value: the Day-2 ApplicationSet now selects the cluster.
 * `OPENSHIFTVERSION` is the `version` from your fleet file, the version you read from the hub in module 06.
 
-In the link:{openshift_console_url}[OpenShift console,window=_blank], ACM's cluster list (Infrastructure > Clusters) shows `aws-sno-1` beside `local-cluster`, the hub.
+In the link:{openshift_console_url}[OpenShift console,window=_blank], ACM's cluster list (Infrastructure > Clusters) shows `hcp-1` beside `local-cluster`, the hub.
 
 == Its Applications
 
 [source,bash,subs="attributes+"]
 ----
-oc get applications.argoproj.io -n openshift-gitops | grep aws-sno-1
+oc get applications.argoproj.io -n openshift-gitops | grep hcp-1
 ----
 
 [source,text]
 ----
-acm-aws-sno-1               ...
-compliance-aws-sno-1        ...
-gitops-aws-sno-1            ...
-lifecycle-aws-sno-1         ...
-pipelines-aws-sno-1         ...
-upgrade-aws-sno-1           ...
-user-monitoring-aws-sno-1   ...
+acm-hcp-1               ...
+compliance-hcp-1        ...
+gitops-hcp-1            ...
+lifecycle-hcp-1         ...
+metallb-hcp-1           ...
+pipelines-hcp-1         ...
+upgrade-hcp-1           ...
+user-monitoring-hcp-1   ...
+virtualization-hcp-1    ...
 ----
 
-`lifecycle-aws-sno-1` comes from the second ApplicationSet, `policystack-lifecycle`; it built the cluster and stays to keep it. The other six are one per directory under `stack/`, the same six the hub has. Every element gets an Application whether it is on or not. `acm`, `gitops` and `user-monitoring` render nothing here, because no file that `aws-sno-1` reads turns them on.
+`lifecycle-hcp-1` comes from the second ApplicationSet, `policystack-lifecycle`; it built the cluster and stays to keep it. The other eight are one per directory under `stack/`, the same eight the hub has. Every element gets an Application whether it is on or not. Six of them render nothing here. `acm` and `gitops` are not on for any cluster yet (module 12 turns them on for the hub only), `user-monitoring`, `virtualization` and `metallb` are on in `values/clusters/{hub}.yaml` only, and `compliance` is off for `hcp-1` (next section).
 
-Argo CD's health column is its summary of the Policies' compliance: Healthy when every Policy is Compliant, Degraded when one is NonCompliant or Pending. `pipelines-aws-sno-1` turns Healthy once the operator is installed. `compliance-aws-sno-1` stays Degraded while the scan reports findings, the same as on the hub.
+Argo CD's health column is its summary of the Policies' compliance: Healthy when every Policy is Compliant, Degraded when one is NonCompliant or Pending. `pipelines-hcp-1` turns Healthy once the operator is installed.
 
-TIP: If the cluster has joined but no `<element>-aws-sno-1` Application is listed yet, the ApplicationSet has not re-read its clusters. It does so on its own within a few minutes. If you do not want to wait, ask Argo CD to refresh it now (an Argo CD feature, not a PolicyStack one): `oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite`
+TIP: If the cluster has joined but no `<element>-hcp-1` Application is listed yet, the ApplicationSet has not re-read its clusters. It does so on its own within a few minutes. If you do not want to wait, ask Argo CD to refresh it now (an Argo CD feature, not a PolicyStack one): `oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite`
 
-The link:{argocd_url}[Argo CD UI,window=_blank] shows the same Applications. Filter on `aws-sno-1` to see them next to each other.
+The link:{argocd_url}[Argo CD UI,window=_blank] shows the same Applications. Filter on `hcp-1` to see them next to each other.
+
+== Why compliance is off here
+
+`lab.yaml` turns `compliance` on for every lab cluster, yet `compliance-hcp-1` renders nothing. In module 08 you wrote this file in the same PR:
+
+.values/clusters/hcp-1.yaml
+[source,yaml]
+----
+include::example$08a/values/clusters/hcp-1.yaml[]
+----
+
+No fleet file lists it. For every cluster, the ApplicationSet adds `values/clusters/<cluster>.yaml` after every layer the fleet file lists, and skips it when the file does not exist. Read the order from one of the cluster's Applications:
+
+[source,bash,subs="attributes+"]
+----
+oc get applications.argoproj.io compliance-hcp-1 -n openshift-gitops -o jsonpath='{.spec.source.helm.valueFiles}{"\n"}'
+----
+
+[source,text]
+----
+["values.yaml","../../values.yaml","../../values/environments/lab.yaml","../../values/platforms/kubevirt.yaml","../../values/clusters/hcp-1.yaml"]
+----
+
+The element's own defaults first, then the repository-wide `values.yaml`, then the two layers from `fleet/hcp-1.yaml`, then the cluster's own file. A later file wins over an earlier one for the same key, so `enabled: false` in the last file beats `enabled: true` in `lab.yaml`. Everything else in `lab.yaml`, Pipelines included, still reaches `hcp-1`.
+
+This is the pattern for every exception: the shared layer says what most clusters get, and one short file per cluster says where that one differs. Here the reason is technical. The `compliance` element at {ps_start_version} does not set the options the Compliance Operator needs on a hosted cluster, so its scan cannot run there.
 
 == Its Policies
 
@@ -92,18 +132,15 @@ ACM keeps the copy of each Policy that a cluster applies in the hub namespace na
 
 [source,bash,subs="attributes+"]
 ----
-oc get policies.policy.open-cluster-management.io -n aws-sno-1
+oc get policies.policy.open-cluster-management.io -n hcp-1
 ----
 
 [source,text]
 ----
-NAME                                   REMEDIATION ACTION   COMPLIANCE STATE   AGE
-pstack.channel-upgrade-aws-sno-1       enforce              ...
-pstack.findings-compliance-aws-sno-1   inform               ...
-pstack.install-compliance-aws-sno-1    enforce              ...
-pstack.install-pipelines-aws-sno-1     enforce              ...
-pstack.scan-compliance-aws-sno-1       enforce              ...
-pstack.upgrade-upgrade-aws-sno-1       enforce              ...
+NAME                             REMEDIATION ACTION   COMPLIANCE STATE   AGE
+pstack.channel-upgrade-hcp-1     enforce              ...
+pstack.install-pipelines-hcp-1   enforce              ...
+pstack.upgrade-upgrade-hcp-1     enforce              ...
 ----
 
 Each one traces back to a line you already wrote:
@@ -112,113 +149,106 @@ Each one traces back to a line you already wrote:
 |===
 | Policy | Comes from | Does
 
-| `install-pipelines-aws-sno-1`
+| `install-pipelines-hcp-1`
 | `pipelines.enabled: true` in `lab.yaml` (module 07)
 | Installs OpenShift Pipelines through an OperatorPolicy.
 
-| `install-compliance-aws-sno-1`, `scan-compliance-aws-sno-1`
-| `compliance` in `lab.yaml` (module 08)
-| Installs the Compliance Operator and binds the `ocp4-cis` scan.
+| `channel-upgrade-hcp-1`
+| `channel` in `fleet/hcp-1.yaml`
+| Sets the upgrade channel on a standalone cluster. On a hosted cluster it changes nothing and reports Compliant.
 
-| `findings-compliance-aws-sno-1`
-| `compliance` in `lab.yaml`, with your waiver
-| Reports failed rules that are not waived. Inform only: it never changes the cluster.
-
-| `channel-upgrade-aws-sno-1`
-| `channel` in `fleet/aws-sno-1.yaml`
-| Sets the cluster's upgrade channel.
-
-| `upgrade-upgrade-aws-sno-1`
-| `version` in `fleet/aws-sno-1.yaml`
-| Holds the cluster at `version`. It is Compliant because the cluster already runs that version; raising `version` in the fleet file would upgrade it.
+| `upgrade-upgrade-hcp-1`
+| `version` in `fleet/hcp-1.yaml`
+| Holds a standalone cluster at `version`. On a hosted cluster it changes nothing and reports Compliant.
 |===
 
-Expect the two `install` Policies to turn Compliant a few minutes after the cluster joins. `findings-compliance-aws-sno-1` shows Pending until the scan is bound, then NonCompliant until the first scan finishes and for as long as the scan reports findings. That is the honest state of a fresh cluster, as it was for the hub.
+The two `upgrade` Policies skip `hcp-1` because HyperShift owns a hosted cluster's version: the hub sets it on the HostedCluster, and the cluster cannot change it itself. For `hcp-1`, `version` and `channel` reach the cluster through `present-lifecycle-hcp-1` instead. Raising `version` in the fleet file would make that Policy upgrade the HostedCluster, then replace the worker VMs with new ones at the new version.
 
-Two things the hub has are missing here, on purpose. `user-monitoring` and the Pipelines version pin from module 07 live in `values/clusters/demo-hub.yaml`, which only the hub reads. Where you write a setting decides who gets it: `lab.yaml` reaches every lab cluster, `values/clusters/<cluster>.yaml` reaches one.
+Expect `install-pipelines-hcp-1` to turn Compliant a few minutes after the cluster joins. No `compliance` Policy is listed, so the profile and the waiver in `lab.yaml` have nothing to act on here.
 
-The waiver you approved in module 08 is a rule name in `lab.yaml`, so it covers this cluster's results too, with no change for `aws-sno-1`. Once the first scan here has finished, read the findings templates:
+Other things the hub has are missing here, on purpose. `user-monitoring`, the Pipelines version pin from module 07, and `virtualization` and `metallb` from module 06 live in `values/clusters/{hub}.yaml`, which only the hub reads. Where you write a setting decides who gets it: `lab.yaml` reaches every lab cluster, `values/clusters/<cluster>.yaml` reaches one.
 
-[source,bash,subs="attributes+"]
-----
-oc get policies.policy.open-cluster-management.io -n aws-sno-1 pstack.findings-compliance-aws-sno-1 \
-  -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}\{end}'
-----
+== Log in to hcp-1
 
-`findings-scan-state` reads `compliancecheckresults not found` until the scan has results. After that, if the rule you waived fails on this cluster too, the `findings-waived` line lists its result with its status, and the rule is absent from `findings-high`, `-medium` and `-low`.
-
-== Log in to aws-sno-1
-
-Hive stored the new cluster's console URL and its `kubeadmin` password on the hub:
+HyperShift stored an admin kubeconfig for the new cluster on the hub, in the HostedCluster's namespace. The workstation runs on the hub, so it reaches `hcp-1`'s API server, which listens on an address MetalLB took from `{lb_range}`. Write the kubeconfig to its own file so your `oc` session on the hub stays as it is, and pass it with `--kubeconfig`:
 
 [source,bash,subs="attributes+"]
 ----
-oc get cd aws-sno-1 -n aws-sno-1 -o jsonpath='{.status.webConsoleURL}{"\n"}'
-oc extract -n aws-sno-1 secret/$(oc get cd aws-sno-1 -n aws-sno-1 -o jsonpath='{.spec.clusterMetadata.adminPasswordSecretRef.name}') --to=-
+oc extract -n clusters secret/hcp-1-admin-kubeconfig --keys=kubeconfig --to=- > ~/hcp-1.kubeconfig
+oc --kubeconfig ~/hcp-1.kubeconfig get nodes
 ----
 
-The first command prints a URL ending in your AWS sandbox domain. The second prints the password and the user name, `kubeadmin`. Open the URL in a new browser tab and log in as `kubeadmin`. The new cluster serves the certificate the installer generated, so the browser warns about it; accept the warning for this lab.
+Two nodes, both `Ready`, both workers: the VMs you listed above. `oc --kubeconfig ~/hcp-1.kubeconfig whoami --show-server` prints the API server's address, on port 6443.
 
-On `aws-sno-1`, look for:
+Now check what the Policies did there:
 
-* Operators > Installed Operators lists Red Hat OpenShift Pipelines and the Compliance Operator.
+[source,bash,subs="attributes+"]
+----
+oc --kubeconfig ~/hcp-1.kubeconfig get csv -n openshift-operators
+oc --kubeconfig ~/hcp-1.kubeconfig get namespace openshift-compliance
+----
+
+The Pipelines CSV shows `PHASE` `Succeeded`. The second command returns NotFound: nothing created the Compliance Operator's namespace here. Nobody installed Pipelines on this cluster by hand; ACM applied the Policy the hub rendered from `lab.yaml`. The kubeconfig file stops working when you destroy the cluster in module 15.
+
+=== The console
+
+The hosted cluster's apps, its console included, get host names under `apps.hcp-1.{openshift_cluster_ingress_domain}`. The hub's router serves them, which is why module 06 had you allow wildcard routes on it. Read the console URL and the `kubeadmin` password:
+
+[source,bash,subs="attributes+"]
+----
+oc --kubeconfig ~/hcp-1.kubeconfig whoami --show-console
+oc extract -n clusters secret/$(oc get hostedcluster hcp-1 -n clusters -o jsonpath='{.status.kubeadminPassword.name}') --to=-
+----
+
+The URL is `https://console-openshift-console.apps.hcp-1.{openshift_cluster_ingress_domain}`. The second command prints the password. Open the URL in a new browser tab and log in as `kubeadmin`. The browser may warn about the certificate, which the new cluster generated for itself; accept the warning for this lab.
+
+On `hcp-1`, look for:
+
+* Operators > Installed Operators lists Red Hat OpenShift Pipelines, and not the Compliance Operator.
 * The navigation has a Pipelines section, the same one the hub got in module 07.
+* Compute > Nodes lists the two workers and no control plane nodes.
 
-Nobody installed either operator on this cluster. ACM's agent on `aws-sno-1` applied the Policies the hub rendered from `lab.yaml`.
-
-.From the workstation instead (optional)
+.Where the pull secret and SSH key went (optional)
 [%collapsible]
 ====
-Hive also keeps an admin kubeconfig for the cluster. Write it to its own file so your `oc` session on the hub stays as it is, and pass it with `--kubeconfig`:
+The pull secret and your SSH public key are in Secret `open-cluster-management/kubevirt-secret`, which you created by hand in module 06, never in Git. The `present-credentials-hcp-1` step of the lifecycle Policy copied them into per-cluster Secrets that HyperShift reads, using an ACM template function that reads a Secret when the Policy is evaluated on the hub:
 
 [source,bash,subs="attributes+"]
 ----
-oc extract -n aws-sno-1 secret/$(oc get cd aws-sno-1 -n aws-sno-1 -o jsonpath='{.spec.clusterMetadata.adminKubeconfigSecretRef.name}') \
-  --keys=kubeconfig --to=- > ~/aws-sno-1.kubeconfig
-oc --kubeconfig ~/aws-sno-1.kubeconfig get csv -n openshift-operators
-oc --kubeconfig ~/aws-sno-1.kubeconfig get csv -n openshift-compliance
+oc get secrets -n clusters | grep hcp-1-
 ----
 
-Both CSVs show `PHASE` `Succeeded`. The file stops working when you destroy the cluster in module 15.
-====
-
-.Where your AWS keys went (optional)
-[%collapsible]
-====
-Your AWS keys and pull secret are in the Secret `hive-credentials/aws` you created by hand in module 06, never in Git. The `present-credentials-aws-sno-1` step of the lifecycle Policy copied them into per-cluster Secrets that Hive reads, using an ACM template function that reads a Secret when the Policy is evaluated on the hub:
-
-[source,bash,subs="attributes+"]
-----
-oc get secrets -n aws-sno-1 | grep aws-sno-1-
-----
-
-The list includes `aws-sno-1-creds`, `aws-sno-1-pull-secret` and `aws-sno-1-install-config`, next to the admin Secrets Hive wrote after the install.
+The list includes `hcp-1-pull-secret` and `hcp-1-ssh-key`, which the Policy wrote, next to `hcp-1-admin-kubeconfig` and the other Secrets HyperShift wrote during the build.
 ====
 
 .What you did
 ****
-In module 06 you wrote two files for this cluster and merged them in one PR:
+For this cluster you wrote three files, two in module 06 and one in module 08:
 
 [cols="2,1,3",options="header"]
 |===
 | File | Lines | Says
 
-| `fleet/aws-sno-1.yaml`
-| 10
-| Which hub builds it, which OpenShift version, which layers it reads, the engine and the domain.
+| `fleet/hcp-1.yaml`
+| 7
+| Which hub builds it, which OpenShift version and channel, which layers it reads.
 
-| `values/platforms/aws-sno.yaml`
-| 27
-| How the lab builds on AWS: credential, region, one m6i.2xlarge node in one zone.
+| `values/platforms/kubevirt.yaml`
+| 12
+| How the lab builds hosted clusters: on OpenShift Virtualization, with the credential Secret, one copy of each control plane pod and two worker VMs.
+
+| `values/clusters/hcp-1.yaml`
+| 4
+| `compliance` off for this cluster only.
 |===
 
-Plus one Secret with your AWS keys, created with `oc`. `values/environments/lab.yaml`, the 12-line layer you created in module 06 and filled for both clusters in modules 07 and 08, supplied the rest.
+Plus one Secret with the pull secret and SSH key, created with `oc`. `values/environments/lab.yaml`, the layer you created in module 06 and filled for both clusters in modules 07 and 08, supplied the rest; it is 12 lines now.
 
-In this module you typed no change at all. From those 37 lines and the shared 12-line layer, the hub `{hub}`:
+In this module you typed no change at all. From those 23 lines and the shared layer, the hub `{hub}`:
 
-* built an OpenShift cluster on AWS with Hive and imported it into ACM,
-* created 7 Argo CD Applications and 7 Policies for it, 1 to build and 6 to configure,
-* installed OpenShift Pipelines and the Compliance Operator on it, ran a CIS scan and applied your waiver.
+* built an OpenShift cluster on its own OpenShift Virtualization with HyperShift, and ACM imported it,
+* created 9 Argo CD Applications and 4 Policies for it: 1 that built it and 3 that apply to it,
+* installed OpenShift Pipelines on it and left the CIS scan off, as `values/clusters/hcp-1.yaml` says.
 
-Nothing new runs on the hub for this. Hive, ACM and Argo CD are the components that were already there.
+PolicyStack added no controller for this. HyperShift and the hypershift-addon ship with ACM. OpenShift Virtualization and MetalLB are the two elements you turned on for the hub in module 06.
 ****

@@ -22,9 +22,11 @@ grep _commit .copier-answers.yml stack/*/.copier-answers.yml
 stack/acm/.copier-answers.yml:_commit: {ps_start_version}
 stack/compliance/.copier-answers.yml:_commit: {ps_start_version}
 stack/gitops/.copier-answers.yml:_commit: {ps_start_version}
+stack/metallb/.copier-answers.yml:_commit: {ps_start_version}
 stack/pipelines/.copier-answers.yml:_commit: {ps_start_version}
 stack/upgrade/.copier-answers.yml:_commit: {ps_start_version}
 stack/user-monitoring/.copier-answers.yml:_commit: {ps_start_version}
+stack/virtualization/.copier-answers.yml:_commit: {ps_start_version}
 ----
 
 These are copier's answers files. There is one for the framework and one per element:
@@ -381,7 +383,7 @@ link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/gui
 ****
 ifeval::["{ps_start_version}" == "{ps_version}"]
 * Files changed: none. One command checked upstream and confirmed you are on the newest release.
-* You saw where the release of each part is recorded (7 answers files) and what an update would do: a branch, one
+* You saw where the release of each part is recorded (9 answers files) and what an update would do: a branch, one
 commit per part, validate, then your normal PR.
 endif::[]
 ifeval::["{ps_start_version}" != "{ps_version}"]

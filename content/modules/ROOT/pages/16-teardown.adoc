@@ -34,13 +34,13 @@ Removal happens in two steps:
 . Delete the pointer, then the two other ApplicationSets. This deletes every Application, and each Application deletes the Policies it rendered, the same chain you saw in xref:14-removal.adoc[module 14] when you turned `pipelines` off. ACM stops applying the Policies, but what they created on the cluster stays, operators included.
 . Once no Policy is left, delete the rest. Every `install/` object carries the annotation `argocd.argoproj.io/sync-options: Prune=false,Delete=false`, so Argo CD never deletes them: you delete them by name.
 
-WARNING: Finish xref:15-destroy.adoc[module 15] first. Deleting the ApplicationSets abandons every cluster this hub built: it keeps running, unmanaged. An abandoned `aws-sno-1` keeps running in your AWS sandbox until the sandbox retires.
+WARNING: Finish xref:15-destroy.adoc[module 15] first, where the hub destroyed `hcp-1`. Deleting the ApplicationSets abandons every cluster this hub built: it keeps running, unmanaged. An abandoned `hcp-1` keeps its control plane pods and its two worker VMs running on this hub until the lab environment is deleted.
 
-Check that the hub has no cluster left to destroy:
+Check that the hub has no hosted cluster left to destroy:
 
 [source,bash,subs="attributes+"]
 ----
-oc get clusterdeployments -A
+oc get hostedclusters -A
 ----
 
 [source,text]
@@ -48,7 +48,7 @@ oc get clusterdeployments -A
 No resources found
 ----
 
-If it lists `aws-sno-1`, go back to module 15 and destroy it before you continue.
+If it lists `hcp-1`, go back to module 15 and destroy it before you continue.
 
 == Step 1: stop delivery
 
@@ -82,9 +82,11 @@ No element in this lab sets `pruneObjectBehavior`, so it keeps ACM's default, `N
 oc get mch -A
 oc get pods -n openshift-user-workload-monitoring
 oc get csv -n openshift-compliance
+oc get hyperconverged -n openshift-cnv
+oc get metallb,ipaddresspools -n metallb-system
 ----
 
-ACM, user workload monitoring and the Compliance Operator are still running, now unmanaged. A hand edit to `cluster-monitoring-config` would no longer be reverted. This is deliberate: uninstalling a configuration tool must not take down what it configured. The rules are in https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/concepts/removal.md#what-happens-on-the-managed-cluster[What happens on the managed cluster,window=_blank].
+ACM, user workload monitoring, the Compliance Operator, OpenShift Virtualization and MetalLB with its `hcp` address pool are still running, now unmanaged. With `hcp-1` gone, nothing on the hub uses the last two: no VirtualMachine runs and no Service holds an address from the pool. They stay installed until you remove them. A hand edit to `cluster-monitoring-config` would no longer be reverted. This is deliberate: uninstalling a configuration tool must not take down what it configured. The rules are in https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/concepts/removal.md#what-happens-on-the-managed-cluster[What happens on the managed cluster,window=_blank].
 
 [%collapsible]
 .Removing an operator as well
@@ -132,7 +134,10 @@ Neither PolicyStack nor the ACM and GitOps operators left a Helm release: module
 |Red Hat products that PolicyStack used and did not own
 
 |What the Policies created
-|User workload monitoring, the Compliance Operator and its scan settings, the Pipelines operator (unless you uninstalled it in module 14), all running unmanaged
+|User workload monitoring, the Compliance Operator and its scan settings, OpenShift Virtualization, MetalLB and its address pool, the Pipelines operator (unless you uninstalled it in module 14), all running unmanaged
+
+|What hosting `hcp-1` left
+|The wildcard route setting on the hub's IngressController and Secret `kubevirt-secret` in `open-cluster-management`, both set up by hand in module 06. Namespace `clusters`: the destroy in module 15 deleted the Secrets it had copied there and leaves the namespace, which every hosted cluster on a hub shares.
 |===
 
 Because the configuration lives in Git, putting PolicyStack back is the same as installing it: create a token under a new name and the repository Secret as in module 3 (Gitea refuses a second token named `argocd`), then run the bootstrap command. The ApplicationSets read the same fleet files and render the same Policies with the same names.
