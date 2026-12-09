@@ -99,7 +99,7 @@ The validator rendered every element for every fleet cluster, `hcp-1` included, 
 
 == Watch it arrive
 
-Argo CD picks up the merge within a few minutes. The ApplicationSet finds two new directories under `stack/` and creates one Application each for the hub:
+`ship` already asked Argo CD to read the merge. Within about a minute, the ApplicationSet finds two new directories under `stack/` and creates one Application each for the hub:
 
 [source,bash,subs="attributes+"]
 ----
@@ -111,17 +111,6 @@ oc get applications.argoproj.io -n openshift-gitops | grep -E '^(pipelines|compl
 compliance-{hub}   Synced   Healthy
 pipelines-{hub}    Synced   Healthy
 ----
-
-[TIP]
-.If you do not want to wait
-====
-Argo CD polls Git every few minutes. To make the ApplicationSet read the repository now, use Argo CD's own refresh annotation:
-
-[source,bash,subs="attributes+"]
-----
-oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
-----
-====
 
 If `hcp-1` has already joined the hub, `compliance-hcp-1` and `pipelines-hcp-1` are listed too.
 
@@ -293,7 +282,7 @@ git add -A && git commit -m "feat: pin OpenShift Pipelines on {hub}"
 ship "feat: pin OpenShift Pipelines on {hub}"
 ----
 
-After Argo CD syncs `pipelines-{hub}` (a few minutes), the OperatorPolicy on the hub lists the approved CSV and the Subscription has switched to manual approval:
+`ship` already asked Argo CD to read the merge, so `pipelines-{hub}` syncs it within about a minute. Then the OperatorPolicy on the hub lists the approved CSV and the Subscription has switched to manual approval:
 
 [source,bash,subs="attributes+"]
 ----
@@ -309,17 +298,6 @@ oc get policies.policy.open-cluster-management.io install-pipelines-{hub} -n pst
 Manual
 Compliant
 ----
-
-[TIP]
-.If you do not want to wait
-====
-Ask Argo CD to re-read the Application now:
-
-[source,bash,subs="attributes+"]
-----
-oc annotate applications.argoproj.io pipelines-{hub} -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite
-----
-====
 
 The OperatorPolicy lives in `local-cluster` because ACM creates a Policy's templates in the managed cluster's namespace, and the hub is the managed cluster `local-cluster`.
 

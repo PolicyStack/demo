@@ -14,5 +14,10 @@ ship() {
     sleep 3
   done
   [ -n "$merged" ] || { echo "ship: PR #$pr not merged; merge it in Gitea"; return 1; }
-  git switch -q main && git pull -q --prune && git branch -qd "$branch" && echo "merged PR #$pr: $1 ($(git rev-parse --short HEAD))"
+  git switch -q main && git pull -q --prune && git branch -qd "$branch" && echo "merged PR #$pr: $1 ($(git rev-parse --short HEAD))" || return 1
+  # Argo CD's refresh annotations: read main now instead of at the next poll. Before PolicyStack
+  # is installed there is nothing to refresh, so a failure here is not an error.
+  oc annotate applicationsets.argoproj.io --all -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite >/dev/null 2>&1
+  oc annotate applications.argoproj.io --all -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite >/dev/null 2>&1
+  return 0
 }

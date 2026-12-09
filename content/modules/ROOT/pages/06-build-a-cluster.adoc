@@ -215,7 +215,7 @@ merged PR #...: feat: prepare the hub to host clusters (...)
 
 Nothing in the build waits for OpenShift Virtualization: the lifecycle Policy checks only its own steps. If the build shipped in the same pull request, HyperShift could ask for VMs before the hub can run them. That is why the hub gets its own pull request, and why you check it is ready before you ship the build.
 
-Within a few minutes Argo CD creates Applications `virtualization-{hub}` and `metallb-{hub}`, and they render five Policies into `pstack`. Repeat this until all five are Compliant. Each `config` Policy waits for its operator to install, and `addressing` waits for `config`, so expect several minutes:
+`ship` already asked Argo CD to read the merge, so within about a minute Argo CD creates Applications `virtualization-{hub}` and `metallb-{hub}`, and they render five Policies into `pstack`. Repeat this until all five are Compliant. Each `config` Policy waits for its operator to install, and `addressing` waits for `config`, so expect several minutes:
 
 [source,bash,subs="attributes+"]
 ----
@@ -230,17 +230,6 @@ config-virtualization-{hub}    enforce   Compliant   ...
 install-metallb-{hub}          enforce   Compliant   ...
 install-virtualization-{hub}   enforce   Compliant   ...
 ----
-
-[TIP]
-.If you do not want to wait
-====
-Argo CD polls Git every few minutes. To make the ApplicationSet read the repository now, use Argo CD's own refresh annotation:
-
-[source,bash,subs="attributes+"]
-----
-oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
-----
-====
 
 `config-virtualization-{hub}` is Compliant as soon as HyperConverged exists. The operator then needs a few more minutes to deploy everything it describes, and the element has no Policy that waits for that. Wait for it yourself:
 
@@ -443,18 +432,11 @@ The validator checked what the hub will do with the change: that `hubs/{hub}.yam
 
 == Watch the build
 
-Fleet files are read from `main`, so Argo CD picks up the new file within about 6 minutes of the merge. Repeat this until `lifecycle-hcp-1` is listed; until then it reports NotFound:
+Fleet files are read from `main`. `ship` already asked Argo CD to read the merge, so it picks up the new file within about a minute. Repeat this until `lifecycle-hcp-1` is listed; until then it reports NotFound:
 
 [source,bash,subs="attributes+"]
 ----
 oc get applications.argoproj.io -n openshift-gitops lifecycle-hcp-1
-----
-
-If you do not want to wait, ask Argo CD to re-read the repository now. This is Argo CD's own refresh annotation, not a PolicyStack feature:
-
-[source,bash,subs="attributes+"]
-----
-oc annotate applicationset policystack-lifecycle -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
 ----
 
 Once the Application is listed, watch its Policy. If this also reports NotFound, wait a minute for the Application to sync and run it again. The Policy is Compliant when the cluster is built; nothing depends on the watch, so stop it with kbd:[Ctrl+C] whenever you like:
@@ -509,7 +491,7 @@ How long it takes:
 |Stage |Time
 
 |Merge to Application
-|up to about 6 minutes
+|about a minute
 
 |guard to cluster steps
 |a few minutes

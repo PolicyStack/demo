@@ -107,18 +107,7 @@ merged PR #...: feat: turn off OpenShift Pipelines on the lab fleet (...)
 
 == Watch the Policies go
 
-Argo CD notices the merge within a few minutes. Both clusters read `lab.yaml` at `main` (module 11 put `hcp-1` back on `main`), so both lose Pipelines from the same merge. A cluster pinned to a tag would keep its Pipelines Policies until its pin moved.
-
-.Optional: if you do not want to wait
-[%collapsible]
-====
-This asks Argo CD to re-read Git for the two Pipelines Applications now, instead of at its next poll. It is Argo CD's own mechanism, not part of PolicyStack.
-
-[source,bash,subs="attributes+"]
-----
-oc annotate applications.argoproj.io pipelines-{hub} pipelines-hcp-1 -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite
-----
-====
+`ship` already asked Argo CD to read the merge, so both Pipelines Applications pick it up within about a minute. Both clusters read `lab.yaml` at `main` (module 11 put `hcp-1` back on `main`), so both lose Pipelines from the same merge. A cluster pinned to a tag would keep its Pipelines Policies until its pin moved.
 
 Run the same check as before until it prints nothing:
 

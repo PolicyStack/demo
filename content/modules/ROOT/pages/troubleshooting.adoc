@@ -171,11 +171,11 @@ A merge reaches the clusters in three hops, each on its own timer:
 |Hop |Normal delay |How to check
 
 |ApplicationSet reads fleet files on `main`
-|Up to about 6 minutes. Only matters when a fleet file was added, removed or changed.
+|Within about a minute after `ship`. Up to about 6 minutes for a change that did not come through `ship`. Only matters when a fleet file was added, removed or changed.
 |`oc get applications.argoproj.io -n openshift-gitops`: the `<element>-<cluster>` or `lifecycle-<cluster>` Application exists.
 
 |Application reads `stack/` and `values/` at the fleet file's `revision`
-|Up to about 3 minutes for a branch such as `main`.
+|Within about a minute after `ship`. Otherwise up to about 3 minutes for a branch such as `main`.
 |The Application's synced commit, below, matches `git rev-parse HEAD`.
 
 |ACM copies the Policy to the cluster and evaluates it
@@ -191,7 +191,7 @@ git rev-parse HEAD
 oc get applications.argoproj.io acm-{hub} -n openshift-gitops -o jsonpath='{.status.sync.revision}{"\n"}'
 ----
 
-If you do not want to wait, Argo CD has its own refresh mechanism; it is not a PolicyStack feature and changes nothing else. Ask the ApplicationSets to re-read the fleet files now (`policystack` creates the element Applications, `policystack-lifecycle` the `lifecycle-<cluster>` ones):
+`ship` ends with Argo CD's own refresh annotations on every ApplicationSet and Application; they are not a PolicyStack feature and change nothing else. Running them yourself helps only when that refresh did not cover the change: the change reached `main` without `ship`, the refresh failed (`ship` ignores a failure, for example when your `oc` login has expired), or a cluster joined after your last `ship`, as `hcp-1` does when ACM imports it. Ask the ApplicationSets to re-read the fleet files and their cluster list now (`policystack` creates the element Applications, `policystack-lifecycle` the `lifecycle-<cluster>` ones):
 
 [source,bash,subs="attributes+"]
 ----

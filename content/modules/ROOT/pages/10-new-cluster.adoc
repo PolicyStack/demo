@@ -30,7 +30,7 @@ The Policy reads `Compliant`. The HostedCluster `hcp-1` shows your version, `PRO
 
 [IMPORTANT]
 ====
-Counted from your `ship` in module 06, a build normally takes about 30 to 40 minutes: up to 6 minutes until `lifecycle-hcp-1` appears, a few minutes for the steps before the HostedCluster, 15 to 20 minutes for the control plane and the two worker VMs, then 10 to 15 minutes of import and Day-2 configuration. Module 06's table has the stages.
+Counted from your `ship` in module 06, a build normally takes about 30 to 40 minutes: about a minute until `lifecycle-hcp-1` appears, a few minutes for the steps before the HostedCluster, 15 to 20 minutes for the control plane and the two worker VMs, then 10 to 15 minutes of import and Day-2 configuration. Module 06's table has the stages.
 
 If the Policy is still NonCompliant, the build is still running or it is stuck. To see how far it has got, read each step's last message, as in module 06:
 
@@ -96,7 +96,7 @@ virtualization-hcp-1    ...
 
 Argo CD's health column is its summary of the Policies' compliance: Healthy when every Policy is Compliant, Degraded when one is NonCompliant or Pending. `pipelines-hcp-1` turns Healthy once the operator is installed.
 
-TIP: If the cluster has joined but no `<element>-hcp-1` Application is listed yet, the ApplicationSet has not re-read its clusters. It does so on its own within a few minutes. If you do not want to wait, ask Argo CD to refresh it now (an Argo CD feature, not a PolicyStack one): `oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite`
+TIP: If the cluster has joined but no `<element>-hcp-1` Application is listed yet, the ApplicationSet has not re-read its clusters since `hcp-1` joined. Your last `ship` refreshed it before that, so it does not help here. The ApplicationSet re-reads them on its own within a few minutes. If you do not want to wait, ask Argo CD to refresh it now (an Argo CD feature, not a PolicyStack one): `oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite`
 
 The link:{argocd_url}[Argo CD UI,window=_blank] shows the same Applications. Filter on `hcp-1` to see them next to each other.
 

@@ -131,10 +131,7 @@ WARNING: The file name must be exactly `{hub}.yaml`. With a typo in it, `cat >>`
 
 == Watch it arrive
 
-The change reaches the Application within about 3 to 6 minutes: Argo CD checks the repository every 3 minutes and remembers which commit `main` points to for up to 3 more.
-
-TIP: If you do not want to wait, ask Argo CD to re-read the repository now. This is Argo CD's own refresh annotation, not something PolicyStack adds: +
-`oc annotate applications.argoproj.io user-monitoring-demo-hub -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite`
+`ship` already asked Argo CD to read the merge, so the change reaches the Application within about a minute.
 
 [source,bash,subs="attributes+"]
 ----

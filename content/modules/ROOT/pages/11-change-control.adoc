@@ -168,16 +168,7 @@ ok: no findings
 merged PR #...: chore: pin hcp-1 to lab-1 (...)
 ----
 
-Within a few minutes the ApplicationSets regenerate `hcp-1`'s Applications with the new revision. If you do not want to wait, ask both ApplicationSets to re-read Git now (an Argo CD mechanism, not a PolicyStack one):
-
-[source,bash,subs="attributes+"]
-----
-for a in policystack policystack-lifecycle; do
-  oc annotate applicationset $a -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
-done
-----
-
-Check the revision each Application now renders from:
+`ship` already asked Argo CD to read the merge, so within about a minute the ApplicationSets regenerate `hcp-1`'s Applications with the new revision. Check the revision each Application now renders from:
 
 [source,bash,subs="attributes+"]
 ----
@@ -242,16 +233,9 @@ ok: no findings
 merged PR #...: feat: rate OpenShift Pipelines policies high on the lab fleet (...)
 ----
 
-If you do not want to wait for Argo CD's poll:
-
-[source,bash,subs="attributes+"]
-----
-oc annotate applications.argoproj.io pipelines-{hub} -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite
-----
-
 == See where it landed
 
-Once `pipelines-{hub}` has synced, run the function again:
+`ship` already asked Argo CD to read the merge, so `pipelines-{hub}` syncs it within about a minute. Then run the function again:
 
 [source,bash,subs="attributes+"]
 ----
@@ -319,7 +303,7 @@ git add -A && git commit -m "chore: promote hcp-1 to lab-2"
 ship "chore: promote hcp-1 to lab-2"
 ----
 
-After the ApplicationSets pick it up (use the refresh loop from earlier if you do not want to wait), check:
+Within about a minute the ApplicationSets pick it up. Check:
 
 [source,bash,subs="attributes+"]
 ----

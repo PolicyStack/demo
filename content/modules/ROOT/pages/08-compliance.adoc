@@ -105,12 +105,7 @@ ok: no findings
 merged PR #...: feat: run a CIS scan on every lab cluster but hcp-1 (...)
 ----
 
-The `compliance-demo-hub` Application already exists from module 07, rendering nothing. Argo CD picks up the merge within a few minutes. If you do not want to wait, ask Argo CD to refresh the Application now (an Argo CD mechanism, not a PolicyStack one):
-
-[source,bash,subs="attributes+"]
-----
-oc annotate applications.argoproj.io compliance-demo-hub -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite
-----
+The `compliance-demo-hub` Application already exists from module 07, rendering nothing. `ship` already asked Argo CD to read the merge, so the Application picks it up within about a minute.
 
 == Watch it install and scan
 

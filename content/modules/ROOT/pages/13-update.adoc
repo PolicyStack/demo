@@ -348,7 +348,8 @@ ship "chore(policystack): update to {ps_version}"
 merged PR #...: chore(policystack): update to {ps_version} (...)
 ----
 
-. Watch it arrive. Within a few minutes Argo CD renders every Application from the new `main`:
+. Watch it arrive. `ship` already asked Argo CD to read the merge, so within about a minute Argo CD renders every
+Application from the new `main`:
 +
 [source,bash,subs="attributes+"]
 ----

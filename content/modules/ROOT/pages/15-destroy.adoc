@@ -115,9 +115,7 @@ POLICY055 warns on every PR that destroys, abandons or duplicates a cluster a hu
 
 == Watch the destroy
 
-The `lifecycle-hcp-1` Application picks up the change within about 6 minutes. Argo CD then deletes `present-lifecycle-hcp-1` and creates `absent-lifecycle-hcp-1`.
-
-TIP: If you do not want to wait, ask Argo CD to re-read the fleet files now. This is Argo CD's own refresh annotation, on the ApplicationSet that turns fleet files into lifecycle Applications: `oc annotate applicationset policystack-lifecycle -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite`
+`ship` already asked Argo CD to read the merge, so the `lifecycle-hcp-1` Application picks up the change within about a minute. Argo CD then deletes `present-lifecycle-hcp-1` and creates `absent-lifecycle-hcp-1`.
 
 Watch the Policy until it turns Compliant. Press kbd:[Ctrl+C] to stop watching:
 
@@ -205,7 +203,7 @@ ok: no findings
 merged PR #...: chore: remove the destroyed hcp-1 (...)
 ----
 
-Within about 6 minutes Argo CD deletes Application `lifecycle-hcp-1`, and the absent Policy with it. No Application or Policy names `hcp-1` any more:
+Within about a minute Argo CD deletes Application `lifecycle-hcp-1`, and the absent Policy with it. No Application or Policy names `hcp-1` any more:
 
 [source,bash,subs="attributes+"]
 ----

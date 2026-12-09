@@ -200,15 +200,8 @@ it a hub name, as it did in xref:02-repository.adoc[module 02], so every hub sta
 
 == Watch the takeover
 
-The merge reaches Argo CD within a few minutes. The ACM and GitOps Applications already exist, so there is no new
-Application to wait for. If you do not want to wait, ask Argo CD to refresh both now. This is Argo CD's own mechanism,
-not something PolicyStack adds:
-
-[source,bash,subs="attributes+"]
-----
-oc annotate applications.argoproj.io acm-{hub} gitops-{hub} -n openshift-gitops \
-  argocd.argoproj.io/refresh=normal --overwrite
-----
+`ship` already asked Argo CD to read the merge. The ACM and GitOps Applications already exist, so there is no new
+Application to wait for: both sync the merge within about a minute.
 
 Check the hub's copies of the Policies. Run it again until all three say Compliant:
 
