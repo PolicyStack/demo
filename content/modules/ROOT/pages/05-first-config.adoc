@@ -4,8 +4,6 @@ In this module you turn on User Workload Monitoring (UWM) on the hub: the Promet
 
 Then you break the configuration by hand and watch ACM put it back.
 
-Time: about 20 minutes, most of it waiting for pods.
-
 == How a change reaches a cluster
 
 Every element except `upgrade` ships with `enabled: false`, and `upgrade` acts only when a fleet file sets `version` or `channel`. That is why the four Applications from xref:04-enroll.adoc[The hub's fleet file] are Synced and render nothing. A cluster gets an element only when a values file it reads sets `stack.<elementKey>.enabled: true`. The key is the element's directory name in camelCase: `stack/user-monitoring` reads `stack.userMonitoring`.
@@ -131,14 +129,14 @@ WARNING: The file name must be exactly `{hub}.yaml`. With a typo in it, `cat >>`
 
 == Watch it arrive
 
-`ship` already asked Argo CD to read the merge, so the change reaches the Application within about a minute.
+`ship` already asked Argo CD to read the merge, so the change reaches the Application without waiting for Argo CD's next poll.
 
 [source,bash,subs="attributes+"]
 ----
 oc get applications.argoproj.io user-monitoring-demo-hub -n openshift-gitops
 ----
 
-*Synced* means the Policies on the hub match Git. *Health* is Argo CD's summary of their compliance: Progressing until ACM reports, Degraded while a Policy is NonCompliant or Pending, Healthy when all are Compliant. Expect Degraded for a few minutes while the pods start, then Healthy.
+*Synced* means the Policies on the hub match Git. *Health* is Argo CD's summary of their compliance: Progressing until ACM reports, Degraded while a Policy is NonCompliant or Pending, Healthy when all are Compliant. Expect Degraded while the pods start, then Healthy.
 
 Argo CD created the Policies in the `pstack` namespace on the hub:
 
@@ -215,7 +213,7 @@ An enforced ConfigurationPolicy turns Compliant as soon as the API server accept
 That is what `ready` is for. It checks the `prometheus-user-workload` and `thanos-ruler-user-workload` StatefulSets and is Compliant only when every replica is ready. It waits for `config` first, so it shows `Pending` until `config` is Compliant, then NonCompliant while the pods start. Once it turns Compliant, the feature runs.
 
 [%collapsible]
-.If `ready` stays NonCompliant for more than about 10 minutes
+.If `ready` does not turn Compliant
 ====
 Read its message on the hub's copy:
 

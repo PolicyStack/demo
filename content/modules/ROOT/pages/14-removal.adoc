@@ -2,8 +2,6 @@
 
 In this module you turn OpenShift Pipelines off for both clusters with a one-line change, watch every Pipelines Policy disappear, and check what PolicyStack left running and why.
 
-Time: about 15 minutes.
-
 == How removal works
 
 When you take something out of Git, two different controllers can delete things, in two different places:
@@ -107,7 +105,7 @@ merged PR #...: feat: turn off OpenShift Pipelines on the lab fleet (...)
 
 == Watch the Policies go
 
-`ship` already asked Argo CD to read the merge, so both Pipelines Applications pick it up within about a minute. Both clusters read `lab.yaml` at `main` (module 11 put `hcp-1` back on `main`), so both lose Pipelines from the same merge. A cluster pinned to a tag would keep its Pipelines Policies until its pin moved.
+`ship` already asked Argo CD to read the merge, so both Pipelines Applications pick it up. Both clusters read `lab.yaml` at `main` (module 11 put `hcp-1` back on `main`), so both lose Pipelines from the same merge. A cluster pinned to a tag would keep its Pipelines Policies until its pin moved.
 
 Run the same check as before until it prints nothing:
 
@@ -199,7 +197,7 @@ To manage Pipelines again, set `enabled: true` back in `lab.yaml` and ship. The 
 
 Turning an element off is the safe, reversible removal. When you do want the operator gone, PolicyStack uninstalls it through the OperatorPolicy itself: the Policy stays, and says the operator must not exist. The steps follow PolicyStack's link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/operators.md#stopping-and-uninstalling[Stopping and uninstalling,window=_blank] procedure, applied to the hub only. `hcp-1` is destroyed in the next module, so there is no point uninstalling there.
 
-.Uninstall OpenShift Pipelines from {hub} (about 10 minutes)
+.Uninstall OpenShift Pipelines from {hub}
 [%collapsible]
 ====
 . *Delete the operands while the operator still runs.* Uninstalling removes the operator but leaves what it manages, and only a running operator can process the finalizers on its own resources. For OpenShift Pipelines, Red Hat's uninstall procedure deletes the operator's operand instances, which means the cluster-wide `TektonConfig`:

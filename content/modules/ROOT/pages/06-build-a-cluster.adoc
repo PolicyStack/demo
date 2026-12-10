@@ -4,7 +4,7 @@ So far every change configured the hub. In this module you build a second OpenSh
 
 You create one Secret and ship two pull requests. The first prepares the hub to run virtual machines, 16 lines added to the hub's values file. The second builds the cluster: three new files and two lines added to the hub's fleet file, 23 lines. 39 lines of YAML in all.
 
-Your part takes about 30 minutes, most of it waiting for OpenShift Virtualization to install. The build then runs on its own for about 30 to 40 minutes, and you carry on with the next modules while it does.
+Once you ship the build, it runs on its own, and you carry on with the next modules while it does.
 
 == A cluster is a file
 
@@ -215,7 +215,7 @@ merged PR #...: feat: prepare the hub to host clusters (...)
 
 Nothing in the build waits for OpenShift Virtualization: the lifecycle Policy checks only its own steps. If the build shipped in the same pull request, HyperShift could ask for VMs before the hub can run them. That is why the hub gets its own pull request, and why you check it is ready before you ship the build.
 
-`ship` already asked Argo CD to read the merge, so within about a minute Argo CD creates Applications `virtualization-{hub}` and `metallb-{hub}`, and they render five Policies into `pstack`. Repeat this until all five are Compliant. Each `config` Policy waits for its operator to install, and `addressing` waits for `config`, so expect several minutes:
+`ship` already asked Argo CD to read the merge, so Argo CD creates Applications `virtualization-{hub}` and `metallb-{hub}`, and they render five Policies into `pstack`. Repeat this until all five are Compliant. Each `config` Policy waits for its operator to install, and `addressing` waits for `config`:
 
 [source,bash,subs="attributes+"]
 ----
@@ -231,7 +231,7 @@ install-metallb-{hub}          enforce   Compliant   ...
 install-virtualization-{hub}   enforce   Compliant   ...
 ----
 
-`config-virtualization-{hub}` is Compliant as soon as HyperConverged exists. The operator then needs a few more minutes to deploy everything it describes, and the element has no Policy that waits for that. Wait for it yourself:
+`config-virtualization-{hub}` is Compliant as soon as HyperConverged exists. The operator then still has to deploy everything it describes, and the element has no Policy that waits for that. Wait for it yourself:
 
 [source,bash,subs="attributes+"]
 ----
@@ -432,14 +432,14 @@ The validator checked what the hub will do with the change: that `hubs/{hub}.yam
 
 == Watch the build
 
-Fleet files are read from `main`. `ship` already asked Argo CD to read the merge, so it picks up the new file within about a minute. Repeat this until `lifecycle-hcp-1` is listed; until then it reports NotFound:
+Fleet files are read from `main`. `ship` already asked Argo CD to read the merge, so it picks up the new file. Repeat this until `lifecycle-hcp-1` is listed; until then it reports NotFound:
 
 [source,bash,subs="attributes+"]
 ----
 oc get applications.argoproj.io -n openshift-gitops lifecycle-hcp-1
 ----
 
-Once the Application is listed, watch its Policy. If this also reports NotFound, wait a minute for the Application to sync and run it again. The Policy is Compliant when the cluster is built; nothing depends on the watch, so stop it with kbd:[Ctrl+C] whenever you like:
+Once the Application is listed, watch its Policy. If this also reports NotFound, the Application has not synced yet: run it again until the Policy is listed. The Policy is Compliant when the cluster is built; nothing depends on the watch, so stop it with kbd:[Ctrl+C] whenever you like:
 
 [source,bash,subs="attributes+"]
 ----
@@ -483,25 +483,6 @@ oc get vm,vmi -n clusters-hcp-1
 * The `VirtualMachine` and `VirtualMachineInstance` objects in the same namespace are the two workers. They show `Running` once OpenShift Virtualization has booted them.
 
 The same build is visible in the link:{openshift_console_url}[OpenShift console,window=_blank]: switch to ACM's multicluster view with the perspective switcher at the top of the left menu, then open *Infrastructure > Clusters > hcp-1*. *Governance* lists `present-lifecycle-hcp-1`. Back on the hub's own console, the *Virtualization* section lists the two worker VMs in project `clusters-hcp-1`.
-
-How long it takes:
-
-[cols="3,2"]
-|===
-|Stage |Time
-
-|Merge to Application
-|about a minute
-
-|guard to cluster steps
-|a few minutes
-
-|Hosted control plane and two worker VMs
-|about 15-20 minutes
-
-|Import and Day-2 configuration
-|about 10-15 minutes
-|===
 
 *Carry on with xref:07-operators.adoc[Add operators] while it builds.* xref:10-new-cluster.adoc[Meet your new cluster] picks it up when it is done.
 
@@ -586,7 +567,7 @@ The InformOnly steps are gates. An enforced step is Compliant as soon as the API
 Concepts: link:{ps_docs}/concepts/lifecycle/[Cluster lifecycle,window=_blank]. Steps and examples for other platforms: link:{ps_docs}/guides/lifecycle/[Building clusters,window=_blank].
 ====
 
-NOTE: Red Hat documents hosted control planes on OpenShift Virtualization for a management cluster on bare metal (link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/hosted_control_planes/deploying-hosted-control-planes[prerequisites,window=_blank]) that runs nothing but hosted control planes (link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/hosted_control_planes/preparing-to-deploy-hosted-control-planes[shared infrastructure,window=_blank]). This lab's hub runs on VMs itself, so its worker VMs are nested, and it also runs ACM, Argo CD, Gitea and your workstation. That is fine for a lab; do not copy the layout to production.
+NOTE: Red Hat documents hosted control planes on OpenShift Virtualization for a management cluster on bare metal (link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/hosted_control_planes/deploying-hosted-control-planes[prerequisites,window=_blank]) that runs nothing but hosted control planes (link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/hosted_control_planes/preparing-to-deploy-hosted-control-planes[shared infrastructure,window=_blank]). Red Hat also does not support a single-node cluster as a management cluster. This lab's hub runs on VMs itself, so its worker VMs are nested, it may be a single node, and it also runs ACM, Argo CD, Gitea and your workstation. That is fine for a lab; do not copy the layout to production.
 
 .What you did
 ****
@@ -624,7 +605,7 @@ NOTE: Red Hat documents hosted control planes on OpenShift Virtualization for a 
 
 |`fleet/hcp-1.yaml`
 |7, new
-|Application `lifecycle-hcp-1`, Policy `present-lifecycle-hcp-1`, a HostedCluster and a NodePool, and a hosted cluster on the hub that finishes in about 30 to 40 minutes.
+|Application `lifecycle-hcp-1`, Policy `present-lifecycle-hcp-1`, a HostedCluster and a NodePool, and a hosted cluster on the hub.
 |===
 
 Two pull requests, 39 lines of YAML, one Secret and one `oc patch` started the build. PolicyStack added no controller for it: HyperShift, which ships with ACM, builds the cluster, and OpenShift Virtualization runs its workers.

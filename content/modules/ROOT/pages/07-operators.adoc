@@ -2,8 +2,6 @@
 
 So far every element you turned on runs on the hub alone: user-monitoring since module 05, and virtualization and metallb, which you added in xref:06-build-a-cluster.adoc[Build a cluster] to host `hcp-1`. In this module you add two more elements, turn on OpenShift Pipelines for every lab cluster with two lines in the shared layer, run a pipeline on the hub, and then pin the operator's version so it upgrades only when a pull request says so.
 
-Time: about 25 minutes, most of it waiting for the operator to install.
-
 == The model: add, then enable
 
 Your repository holds the elements you picked in module 02 and the two you added in module 06. Getting a new one is a copy from the PolicyStack release your repository is on, done by the same launcher that created the repository: `mise run ps \-- add <element>`. It copies `stack/<element>/` and commits it. You review that commit like any other. This is the command you ran in module 06 for `virtualization` and `metallb`; this module looks at what it does.
@@ -99,7 +97,7 @@ The validator rendered every element for every fleet cluster, `hcp-1` included, 
 
 == Watch it arrive
 
-`ship` already asked Argo CD to read the merge. Within about a minute, the ApplicationSet finds two new directories under `stack/` and creates one Application each for the hub:
+`ship` already asked Argo CD to read the merge. The ApplicationSet finds two new directories under `stack/` and creates one Application each for the hub:
 
 [source,bash,subs="attributes+"]
 ----
@@ -127,7 +125,7 @@ install-pipelines-{hub}   enforce   NonCompliant   ...
 install-pipelines-{hub}   enforce   Compliant      ...
 ----
 
-Compliant here means the Subscription exists and the operator's CSV reached `Succeeded`, which takes a few minutes. The Policy is NonCompliant until then; that is the install in progress.
+Compliant here means the Subscription exists and the operator's CSV reached `Succeeded`. The Policy is NonCompliant until then; that is the install in progress.
 
 [%collapsible]
 .While you wait: what is in the install Policy
@@ -167,7 +165,7 @@ tektonconfig.operator.tekton.dev/config condition met
 
 Reload the link:{openshift_console_url}[OpenShift console,window=_blank]. The navigation now has a *Pipelines* section, added by the operator's console plugin.
 
-Run a pipeline in a new project. This PipelineRun carries its pipeline inline, so it needs no other object. It runs as the ServiceAccount `pipeline`, which the operator adds to every new project a few seconds after the project exists, so wait for it first:
+Run a pipeline in a new project. This PipelineRun carries its pipeline inline, so it needs no other object. It runs as the ServiceAccount `pipeline`, which the operator adds to every new project only after the project exists, so wait for it first:
 
 [source,bash,subs="attributes+"]
 ----
@@ -282,7 +280,7 @@ git add -A && git commit -m "feat: pin OpenShift Pipelines on {hub}"
 ship "feat: pin OpenShift Pipelines on {hub}"
 ----
 
-`ship` already asked Argo CD to read the merge, so `pipelines-{hub}` syncs it within about a minute. Then the OperatorPolicy on the hub lists the approved CSV and the Subscription has switched to manual approval:
+`ship` already asked Argo CD to read the merge, so `pipelines-{hub}` syncs it. Then the OperatorPolicy on the hub lists the approved CSV and the Subscription has switched to manual approval:
 
 [source,bash,subs="attributes+"]
 ----

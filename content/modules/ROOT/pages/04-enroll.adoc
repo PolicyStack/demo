@@ -4,7 +4,7 @@ The bootstrap command in module 3 read `fleet/hubs/{hub}.yaml`, the one-line fil
 
 == Watch the Applications appear
 
-Argo CD reads `main` within about 6 minutes of the bootstrap: the ApplicationSet polls Git every 3 minutes, and Argo CD caches which commit a branch points to for 3 minutes. Run this until four lines appear:
+Argo CD does not read `main` the moment you bootstrap: the ApplicationSet polls Git every 3 minutes, and Argo CD caches which commit a branch points to for 3 minutes. Run this until four lines appear:
 
 [source,bash,subs="attributes+"]
 ----
@@ -24,7 +24,7 @@ ACM installs a second resource kind called `applications`, so the command uses t
 [%collapsible]
 .Optional: if you do not want to wait
 ====
-These annotations are Argo CD's own refresh mechanism, not a PolicyStack feature. The first asks the ApplicationSet controller to re-read Git now instead of at its next poll. It can save a few minutes and changes nothing else.
+These annotations are Argo CD's own refresh mechanism, not a PolicyStack feature. The first asks the ApplicationSet controller to re-read Git now instead of at its next poll. It changes nothing else.
 
 [source,bash,subs="attributes+"]
 ----
@@ -40,7 +40,7 @@ oc annotate applications.argoproj.io acm-{hub} -n openshift-gitops argocd.argopr
 ====
 
 [%collapsible]
-.No Applications after 6 minutes
+.If no Applications appear
 ====
 Read the pointer first, then Application `policystack`, then the ApplicationSet that creates the element Applications:
 

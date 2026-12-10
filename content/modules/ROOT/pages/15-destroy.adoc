@@ -115,7 +115,7 @@ POLICY055 warns on every PR that destroys, abandons or duplicates a cluster a hu
 
 == Watch the destroy
 
-`ship` already asked Argo CD to read the merge, so the `lifecycle-hcp-1` Application picks up the change within about a minute. Argo CD then deletes `present-lifecycle-hcp-1` and creates `absent-lifecycle-hcp-1`.
+`ship` already asked Argo CD to read the merge, so the `lifecycle-hcp-1` Application picks up the change. Argo CD then deletes `present-lifecycle-hcp-1` and creates `absent-lifecycle-hcp-1`.
 
 Watch the Policy until it turns Compliant. Press kbd:[Ctrl+C] to stop watching:
 
@@ -136,21 +136,21 @@ The output has one line per step, from `absent-guard-hcp-1` to `absent-cleanup-h
 
 What you see, in order:
 
-. *Detach, a few minutes.* `absent-detached-hcp-1` reports `Waiting for the ManagedCluster to be deleted` until ACM has removed its agent. Then the ManagedCluster goes, and with it the cluster's Day-2 Applications and Policies. These two commands stop listing `hcp-1`, apart from `lifecycle-hcp-1`:
+. *Detach.* `absent-detached-hcp-1` reports `Waiting for the ManagedCluster to be deleted` until ACM has removed its agent. Then the ManagedCluster goes, and with it the cluster's Day-2 Applications and Policies. These two commands stop listing `hcp-1`, apart from `lifecycle-hcp-1`:
 +
 [source,bash,subs="attributes+"]
 ----
 oc get managedclusters
 oc get applications.argoproj.io -n openshift-gitops | grep hcp-1
 ----
-. *Destroy, usually within 10 minutes.* `absent-destroyed-hcp-1` reports `Waiting for HyperShift to delete the NodePools and the control plane`. The worker VMs stop and go, then the control plane pods:
+. *Destroy.* `absent-destroyed-hcp-1` reports `Waiting for HyperShift to delete the NodePools and the control plane`. The worker VMs stop and go, then the control plane pods:
 +
 [source,bash,subs="attributes+"]
 ----
 oc get hostedcluster,nodepool -n clusters
 oc get vm,pods -n clusters-hcp-1
 ----
-. *Cleanup, shortly after.* The two copied Secrets in `clusters` are deleted, with the etcd encryption key Secret HyperShift made if it is still there, and the Policy turns Compliant.
+. *Cleanup.* The two copied Secrets in `clusters` are deleted, with the etcd encryption key Secret HyperShift made if it is still there, and the Policy turns Compliant.
 
 In the link:{openshift_console_url}[OpenShift console,window=_blank], ACM's *Governance* page shows `absent-lifecycle-hcp-1`, and *Infrastructure > Clusters* stops listing `hcp-1` once the detach is done.
 
@@ -167,7 +167,7 @@ oc get klusterlet klusterlet-hcp-1 -o jsonpath='{.metadata.finalizers}{"\n"}'
 ----
 +
 If it lists `operator.open-cluster-management.io/klusterlet-hosted-cleanup` and `hcp-1` no longer answers, remove that one finalizer with `oc edit klusterlet klusterlet-hcp-1`, as PolicyStack's lifecycle reference says. Leave any other finalizer in place.
-* *`absent-destroyed-hcp-1` stays NonCompliant for more than 20 minutes:* HyperShift has not finished deleting. Read why in the HostedCluster's conditions: `oc get hostedcluster hcp-1 -n clusters -o jsonpath='{.status.conditions}'`.
+* *`absent-destroyed-hcp-1` stays NonCompliant and the worker VMs or control plane pods stop going away:* HyperShift has not finished deleting. Read why in the HostedCluster's conditions: `oc get hostedcluster hcp-1 -n clusters -o jsonpath='{.status.conditions}'`.
 * *Nothing happens at all:* check that no values layer sets `global.remediationAction: inform`. That turns the lifecycle Policy to inform, and an inform Policy destroys nothing.
 
 Every symptom and fix: link:{ps_docs}/reference/lifecycle/[Lifecycle keys,window=_blank], section "Troubleshooting".
@@ -203,7 +203,7 @@ ok: no findings
 merged PR #...: chore: remove the destroyed hcp-1 (...)
 ----
 
-Within about a minute Argo CD deletes Application `lifecycle-hcp-1`, and the absent Policy with it. No Application or Policy names `hcp-1` any more:
+Argo CD deletes Application `lifecycle-hcp-1`, and the absent Policy with it. No Application or Policy names `hcp-1` any more:
 
 [source,bash,subs="attributes+"]
 ----

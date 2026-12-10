@@ -1,5 +1,5 @@
 # The default openshift-gitops controller may create Namespaces, OLM objects and RBAC, but not Gitea
-# CRs or workloads. These grants let it sync deploy/lab, and nothing more.
+# CRs, workloads or KubeletConfigs. These grants let it sync deploy/lab and kubeletconfig.yaml, and nothing more.
 {{- range $ns := list "gitea" "workstation" }}
 ---
 apiVersion: v1
@@ -52,6 +52,33 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: admin
+subjects:
+  - kind: ServiceAccount
+    name: openshift-gitops-argocd-application-controller
+    namespace: openshift-gitops
+---
+# Lets the controller create the KubeletConfig in kubeletconfig.yaml.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: argocd-kubeletconfig
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+rules:
+  - apiGroups: [machineconfiguration.openshift.io]
+    resources: [kubeletconfigs]
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: argocd-kubeletconfig
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: argocd-kubeletconfig
 subjects:
   - kind: ServiceAccount
     name: openshift-gitops-argocd-application-controller

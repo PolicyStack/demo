@@ -76,7 +76,7 @@ You then review the commits and open a PR. Each part reaches the clusters on its
 
 | Elements, `lifecycle/`, `lib/`
 | Argo CD, from your repository at each fleet file's `revision`
-| Clusters on `revision: main` (both of yours since module 11): within minutes of the merge. Clusters pinned to a tag:
+| Clusters on `revision: main` (both of yours since module 11): when the change merges. Clusters pinned to a tag:
 when you move the pin.
 
 | ACM and GitOps operators
@@ -86,7 +86,7 @@ when you move the pin.
 | Install chart (`install/`)
 | Application `policystack` on the hub, from your repository at the hub file's `installRevision`, or at `main` without
 one
-| `fleet/hubs/{hub}.yaml` has no `installRevision`: within minutes of the merge, together with both clusters.
+| `fleet/hubs/{hub}.yaml` has no `installRevision`: when the change merges, together with both clusters.
 |===
 
 ifeval::["{ps_start_version}" == "{ps_version}"]
@@ -189,8 +189,8 @@ git log --format=%s main..
 # chore(policystack): upgrade steps for v1.1.0
 ----
 
-A framework update takes about 15 seconds, an element a few. If you had edited a file in `stack/` that upstream also
-changed, the update pauses on a conflict and prints the three commands that finish it.
+If you had edited a file in `stack/` that upstream also changed, the update pauses on a conflict and prints the three
+commands that finish it.
 ====
 
 == How install/ reaches the hub
@@ -198,8 +198,8 @@ changed, the update pauses on a conflict and prints the three commands that fini
 No Helm release is involved. The bootstrap command in module 3 applied one object, the ApplicationSet
 `policystack-install`. It reads `fleet/hubs/{hub}.yaml` and generates the Application `policystack`, which syncs
 `install/` from your repository at the hub file's `installRevision`, or at `main` without one. Your hub file has no
-`installRevision`, so a framework update that changes `install/` reaches the hub within minutes of the merge, at the
-same time as both clusters. Nothing is run by hand.
+`installRevision`, so a framework update that changes `install/` reaches the hub when it merges, at the same time
+as both clusters. Nothing is run by hand.
 
 Check the Application and the commit it synced:
 
@@ -348,8 +348,8 @@ ship "chore(policystack): update to {ps_version}"
 merged PR #...: chore(policystack): update to {ps_version} (...)
 ----
 
-. Watch it arrive. `ship` already asked Argo CD to read the merge, so within about a minute Argo CD renders every
-Application from the new `main`:
+. Watch it arrive. `ship` already asked Argo CD to read the merge, so Argo CD renders every Application from the new
+`main`:
 +
 [source,bash,subs="attributes+"]
 ----

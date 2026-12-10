@@ -5,7 +5,7 @@ Your hub needs two things before PolicyStack can manage anything:
 . *Red Hat Advanced Cluster Management (ACM)*. ACM applies Policies to clusters and reports whether each cluster complies. Your lab cluster has OpenShift GitOps (Argo CD) already, installed by RHDP, but no ACM.
 . *PolicyStack's install pointer*. One command applies an ApplicationSet that points the hub's Argo CD at your repository, and Argo CD installs the rest of PolicyStack from Git.
 
-Both follow the "Install the operators" and "Install PolicyStack" steps of the link:{ps_docs}/start/install/#install-the-operators[installation guide,window=_blank]. RHDP installed GitOps for you, so the operators step takes the link:{ps_docs}/reference/install/#existing-hub[Existing hub,window=_blank] path, tab *Runs GitOps, not ACM*. The hub's two files the guide asks for are already on `main`: the launcher wrote `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml` in module 2 and you pushed them. Allow about 30 minutes, most of it waiting for ACM to start.
+Both follow the "Install the operators" and "Install PolicyStack" steps of the link:{ps_docs}/start/install/#install-the-operators[installation guide,window=_blank]. RHDP installed GitOps for you, so the operators step takes the link:{ps_docs}/reference/install/#existing-hub[Existing hub,window=_blank] path, tab *Runs GitOps, not ACM*. The hub's two files the guide asks for are already on `main`: the launcher wrote `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml` in module 2 and you pushed them.
 
 Run everything from your repository:
 
@@ -139,7 +139,7 @@ ok: no findings
 merged PR #1: feat: add operator settings for demo-hub (...)
 ----
 
-`mise run validate` takes a few seconds. It first runs each element's test cases, `stack/<element>/tests.yaml`; of your four elements, only `upgrade` has any. Then it renders every element for `{hub}`, with both of the hub's files, and checks the result. `validated=0` means the render produced no Policies to check: every element is still off.
+`mise run validate` first runs each element's test cases, `stack/<element>/tests.yaml`; of your four elements, only `upgrade` has any. Then it renders every element for `{hub}`, with both of the hub's files, and checks the result. `validated=0` means the render produced no Policies to check: every element is still off.
 
 The operators chart reads this file from your clone in the next step. Once the bootstrap command has run, every Application of the hub reads it too, so the settings you install the operators with are the ones PolicyStack enforces after the handover in module 12.
 
@@ -156,7 +156,7 @@ until helm template install/operators -f stack/acm/values.yaml -f stack/gitops/v
 
 The chart renders seven objects: the two Namespaces, the two OperatorGroups (RHDP's name for GitOps), the two Subscriptions (ACM on channel `release-2.17`, GitOps on `latest`, both with automatic approval) and a `MultiClusterHub` with `availabilityConfig: Basic`. `oc apply` updates RHDP's GitOps objects in place and creates the ACM ones.
 
-The first passes fail with `no matches for kind "MultiClusterHub"`: the MultiClusterHub is ACM's own resource type, and it exists only once the ACM operator has installed. The loop retries every 30 seconds and ends after the pass that creates the MultiClusterHub, usually within a few minutes.
+The first passes fail with `no matches for kind "MultiClusterHub"`: the MultiClusterHub is ACM's own resource type, and it exists only once the ACM operator has installed. The loop retries every 30 seconds and ends after the pass that creates the MultiClusterHub.
 
 NOTE: `oc` may warn that an object is missing the `kubectl.kubernetes.io/last-applied-configuration` annotation. That is expected for objects RHDP created without `oc apply`, and `oc` adds the annotation itself.
 
@@ -182,7 +182,7 @@ oc get operatorgroups,csv -n openshift-gitops-operator
 
 Expect one OperatorGroup, `openshift-gitops-operator-og`, and the GitOps CSV in phase `Succeeded`.
 
-Now wait for ACM. The MultiClusterHub takes about 10 minutes:
+Now wait for ACM to start:
 
 [source,bash,subs="attributes+"]
 ----
@@ -343,12 +343,12 @@ NAME            HUB ACCEPTED   ...   AVAILABLE
 local-cluster   true           ...   True
 ----
 
-* Application `policystack` is Synced and Healthy. Its first sync can retry once or twice while the new ClusterRole takes effect; if it is not Synced yet, run the command again after a minute.
+* Application `policystack` is Synced and Healthy. Its first sync can retry once or twice while the new ClusterRole takes effect; if it is not Synced yet, run the command again.
 * Three ApplicationSets: the pointer you applied, and the two that Application `policystack` created.
-* One cluster Secret, for `local-cluster`. ACM creates it shortly after Application `policystack` syncs; if the command returns nothing, wait a minute and run it again. The ApplicationSets read these Secrets as their list of clusters.
+* One cluster Secret, for `local-cluster`. ACM creates it shortly after Application `policystack` syncs; if the command returns nothing, run it again. The ApplicationSets read these Secrets as their list of clusters.
 * The hub manages itself: `local-cluster` is accepted and available.
 
-The `policystack` ApplicationSet already has a fleet file to read, the hub's. Within about 6 minutes of the bootstrap it creates `{hub}`'s Applications. xref:04-enroll.adoc[Module 4] looks at them.
+The `policystack` ApplicationSet already has a fleet file to read, the hub's. It creates `{hub}`'s Applications once Argo CD reads `main`. xref:04-enroll.adoc[Module 4] looks at them.
 
 === What Application `policystack` created
 

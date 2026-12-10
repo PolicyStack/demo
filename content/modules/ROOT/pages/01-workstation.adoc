@@ -6,8 +6,6 @@ Every PolicyStack change starts on a workstation: you edit files in your reposit
 * *mise*, which installs every other tool at the versions the PolicyStack release pins.
 * *oc*, logged in to the cluster as a cluster administrator.
 
-About 10 minutes.
-
 == The workstation tab
 
 Open the *Workstation* tab on the right. It is a bash shell running as `lab-user` in a pod on this cluster.

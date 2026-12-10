@@ -105,7 +105,7 @@ ok: no findings
 merged PR #...: feat: run a CIS scan on every lab cluster but hcp-1 (...)
 ----
 
-The `compliance-demo-hub` Application already exists from module 07, rendering nothing. `ship` already asked Argo CD to read the merge, so the Application picks it up within about a minute.
+The `compliance-demo-hub` Application already exists from module 07, rendering nothing. `ship` already asked Argo CD to read the merge, so the Application picks it up.
 
 == Watch it install and scan
 
@@ -130,14 +130,14 @@ The states move in order:
 . `scan-compliance-demo-hub` turns Compliant once the ScanSettingBinding exists. The scan starts.
 . `findings-compliance-demo-hub` shows Pending until then. Then `findings-scan-state` reads NonCompliant with `compliancecheckresults not found` until the first scan finishes.
 
-The whole sequence takes several minutes: the operator installs, parses its profiles, then runs the scan. Once `install-compliance-demo-hub` is Compliant, follow the scan itself with:
+The operator installs, parses its profiles, then runs the scan. Once `install-compliance-demo-hub` is Compliant, follow the scan itself with:
 
 [source,bash,subs="attributes+"]
 ----
 oc get compliancescan -n openshift-compliance -w
 ----
 
-When `ocp4-cis` reaches phase `DONE`, press kbd:[Ctrl+C]. If `oc` answers `the server doesn't have a resource type "compliancescan"`, the operator has not finished installing: wait a minute and run it again.
+When `ocp4-cis` reaches phase `DONE`, press kbd:[Ctrl+C]. If `oc` answers `the server doesn't have a resource type "compliancescan"`, the operator has not finished installing: run it again until it answers.
 
 .While you wait: one rule, three names
 [%collapsible]
@@ -173,7 +173,7 @@ oc get policies.policy.open-cluster-management.io pstack.findings-compliance-dem
 
 Each severity template's message is the count, then the result names, in the form `3 findings: ocp4-cis-..., ocp4-cis-..., ocp4-cis-...`. A template with nothing to report says `No findings`. Your counts depend on the cluster.
 
-NOTE: `findings-scan-state` may show `failed to resolve the template ... one or more API resources are not installed on the API server`. ACM checked it before the Compliance Operator had registered its resource types. Nothing is wrong and there is nothing to fix. The template checks again every 10 minutes while it is NonCompliant, and the message then clears on its own. Wait up to 10 minutes and run the command again.
+NOTE: `findings-scan-state` may show `failed to resolve the template ... one or more API resources are not installed on the API server`. ACM checked it before the Compliance Operator had registered its resource types. Nothing is wrong and there is nothing to fix. The template checks again every 10 minutes while it is NonCompliant, and the message then clears on its own. Run the command again after the next check.
 
 The same view is in the console: open link:{openshift_console_url}[the OpenShift console,window=_blank], go to Governance as in module 05, and open `findings-compliance-demo-hub`.
 

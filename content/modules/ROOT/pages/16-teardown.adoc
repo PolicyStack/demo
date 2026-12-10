@@ -69,7 +69,7 @@ oc get policies.policy.open-cluster-management.io -n pstack
 oc get policies.policy.open-cluster-management.io -n local-cluster
 ----
 
-Repeat until both Policy commands print `No resources found in ... namespace.` This takes a short while. The Applications list keeps the lab's own Applications, such as `policystack-lab`, which delivered Gitea and the workstation. PolicyStack did not create them.
+Repeat until both Policy commands print `No resources found in ... namespace.` The Applications list keeps the lab's own Applications, such as `policystack-lab`, which delivered Gitea and the workstation. PolicyStack did not create them.
 
 NOTE: `oc delete applicationset ... --cascade=orphan` is not a way to stop PolicyStack. It deletes only the ApplicationSets. The Applications keep syncing from Git, so PolicyStack keeps managing every cluster. Once the pointer is gone, use it to recreate `policystack` or `policystack-lifecycle` without touching the Policies. While the pointer exists, self-heal recreates them anyway.
 

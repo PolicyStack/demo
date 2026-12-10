@@ -8,8 +8,6 @@ Handover fixes that with one values change. It turns on the `acm` and `gitops` e
 take over the Subscriptions, OperatorGroups and the MultiClusterHub that already run, in place. From then on the hub's
 own operators are managed the way the pipelines operator has been since xref:07-operators.adoc[Add operators].
 
-Time: about 15 minutes.
-
 This module follows
 https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/operators.md#hand-the-operators-to-policystack[Hand the operators to PolicyStack,window=_blank]
 in the Operator versions guide.
@@ -201,7 +199,7 @@ it a hub name, as it did in xref:02-repository.adoc[module 02], so every hub sta
 == Watch the takeover
 
 `ship` already asked Argo CD to read the merge. The ACM and GitOps Applications already exist, so there is no new
-Application to wait for: both sync the merge within about a minute.
+Application to wait for: both sync the merge.
 
 Check the hub's copies of the Policies. Run it again until all three say Compliant:
 
@@ -217,9 +215,8 @@ pstack.install-acm-{hub}      enforce   Compliant   ...
 pstack.install-gitops-{hub}   enforce   Compliant   ...
 ----
 
-All three turn Compliant within a few minutes. `hub-acm-{hub}` depends on `install-acm-{hub}`, so it can show
-Pending briefly first. Then the two Applications report Healthy, which is Argo CD's summary of their Policies'
-compliance:
+`hub-acm-{hub}` depends on `install-acm-{hub}`, so it can show Pending first. Then the two Applications report
+Healthy, which is Argo CD's summary of their Policies' compliance:
 
 [source,bash,subs="attributes+"]
 ----

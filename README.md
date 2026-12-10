@@ -1,6 +1,6 @@
 # PolicyStack lab
 
-A self-paced lab for [PolicyStack](https://github.com/PolicyStack/PolicyStack) on the Red Hat Demo Platform (RHDP). The learner installs PolicyStack on a fresh OpenShift cluster exactly as the [installation guide](https://policystk.io/2.1/start/install/) describes, configures it from Git, builds a second cluster, `hcp-1`, from one fleet file as a hosted cluster on the hub's own OpenShift Virtualization, and destroys it again. About five hours, most of it self-paced; the cluster build runs in the background.
+A self-paced lab for [PolicyStack](https://github.com/PolicyStack/PolicyStack) on the Red Hat Demo Platform (RHDP). The learner installs PolicyStack on a fresh OpenShift cluster exactly as the [installation guide](https://policystk.io/2.1/start/install/) describes, configures it from Git, builds a second cluster, `hcp-1`, from one fleet file as a hosted cluster on the hub's own OpenShift Virtualization, and destroys it again. The cluster build runs in the background while the learner works through later modules.
 
 Nothing is preinstalled for the learner beyond what the guide needs: a Git server, a terminal and the guide itself. ACM and PolicyStack are installed by the learner.
 
@@ -36,6 +36,7 @@ RHDP's `field-content` Application renders `deploy/bootstrap`, which creates onl
 | Namespace, CatalogSource, OperatorGroup and Subscription `gitea-operator` | The Gitea operator, as RHDP's `ocp4_workload_gitea_operator` installs it (catalog v2.1.0) |
 | Role and RoleBinding `argocd-gitea` in `gitea`, RoleBinding `argocd-admin` in `workstation` | Let the controller create the Gitea CR, Gitea's Route and the workstation. Nothing cluster-wide |
 | Secret `cluster-admin` in `workstation` | The order's `deployer.apiUrl`, `openshift.adminUsername` and `openshift.adminPassword`, which the workstation reads as environment variables so module 1 logs in with one `oc login` command. Rendered only when the order passes the password; without it the learner copies a token from the console |
+| ClusterRole and ClusterRoleBinding `argocd-kubeletconfig`, KubeletConfigs `max-pods-master` and `max-pods-worker` | Raises the pods per node from OpenShift's 250 to `maxPods` (500), Red Hat's figure for clusters that host control planes, because each hosted cluster runs its control plane as pods on the hub. One per built-in pool, so it works on single-node OpenShift (the node is in `master`) and on multi-node clusters. Synced last: the Machine Config Operator reboots every node once right after the order, and on single-node OpenShift the whole lab is down until the node is back. The grant lets the controller manage KubeletConfigs and nothing else |
 | Application `policystack-lab` | Syncs `deploy/lab` with retries. The Gitea CRD exists only after OLM installs the operator, and `field-content` never retries |
 
 `deploy/lab` holds the Gitea instance (user `lab-user`, password in the CR status), its Route without `X-Frame-Options` so Showroom's **Gitea** tab can frame it, and the workstation: RHDP's Showroom terminal image with `make` added, a 10Gi home, opened in Showroom's **Workstation** tab.

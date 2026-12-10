@@ -4,7 +4,7 @@ Every change you shipped so far passed through `mise run validate` first: `ship`
 
 The validator is a Go program that renders every element for every fleet file the way Argo CD will, then checks your files and the rendered Policies against PolicyStack's link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/reference/rules.md[validator rules,window=_blank]. It never talks to a cluster. `mise install` downloaded it as a release binary in xref:02-repository.adoc[module 2], at the version `mise.toml` pins; `tools/validator` in your repository holds only its Makefile, README and CRDs. The validator exists because most PolicyStack mistakes are silent: Helm ignores a key nothing reads, and Argo CD skips a values file that does not exist. Neither reports an error, and the cluster ends up with configuration you did not mean.
 
-About 15 minutes. `hcp-1` keeps building on the hub in the background, and nothing in this module reaches Gitea or the hub.
+`hcp-1` keeps building on the hub in the background, and nothing in this module reaches Gitea or the hub.
 
 == Start a throwaway branch
 
@@ -25,7 +25,7 @@ ok: no findings
 ...
 ----
 
-Each run takes a few seconds: the validator first runs each element's test cases (`stack/*/tests.yaml`), then renders the fleet. After every mistake you will put the file back with `git checkout \-- .`, which discards uncommitted edits to tracked files.
+On each run, the validator first runs each element's test cases (`stack/*/tests.yaml`), then renders the fleet. After every mistake you will put the file back with `git checkout \-- .`, which discards uncommitted edits to tracked files.
 
 == Mistake 1: a typo in a shared layer
 
@@ -245,7 +245,7 @@ NOTE: On GitHub, the same validator runs in the `validate` job of the CI workflo
 |POLICY050 caught a hub that does not exist, and POLICY055 warned that the edit would abandon `hcp-1`; POLICY050 and POLICY052 caught a values file that does not exist, and POLICY055 warned that the edit would drop the worker NodePool.
 |===
 
-Four one-line mistakes, stopped in seconds on your workstation, each with the file to fix. Without the check, two would have changed clusters with no error, one would have left `hcp-1` running on the hub with no hub in charge of it, and one would have stuck the lifecycle Application in `ComparisonError`. Nothing reached Gitea.
+Four one-line mistakes, stopped on your workstation, each with the file to fix. Without the check, two would have changed clusters with no error, one would have left `hcp-1` running on the hub with no hub in charge of it, and one would have stuck the lifecycle Application in `ComparisonError`. Nothing reached Gitea.
 ****
 
 Next: xref:10-new-cluster.adoc[Meet your new cluster].

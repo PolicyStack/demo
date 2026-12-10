@@ -1,6 +1,6 @@
 = Roll out a change safely
 
-Until now every merge reached both clusters within minutes, because both fleet files say `revision: main`. That suits a lab. In production you want a change to land on one cluster, prove itself there, and only then move on, with a record of each step. PolicyStack does this with one key you have already written: `revision`.
+Until now every merge reached both clusters, because both fleet files say `revision: main`. That suits a lab. In production you want a change to land on one cluster, prove itself there, and only then move on, with a record of each step. PolicyStack does this with one key you have already written: `revision`.
 
 In this module you freeze `hcp-1` on a tag, ship a change that only the hub takes, promote it to `hcp-1`, roll it back, and finally put `hcp-1` back on `main`. Each pin move is a one-line edit of a fleet file.
 
@@ -16,7 +16,7 @@ Two facts from xref:04-enroll.adoc[The hub's fleet file] decide everything here:
 |`revision` |A change reaches the cluster |Use for
 
 |A branch, such as `main`
-|Within minutes of every merge to that branch
+|On every merge to that branch
 |Lab and nonprod clusters you want current
 
 |A tag, such as `lab-1`
@@ -168,7 +168,7 @@ ok: no findings
 merged PR #...: chore: pin hcp-1 to lab-1 (...)
 ----
 
-`ship` already asked Argo CD to read the merge, so within about a minute the ApplicationSets regenerate `hcp-1`'s Applications with the new revision. Check the revision each Application now renders from:
+`ship` already asked Argo CD to read the merge, so the ApplicationSets regenerate `hcp-1`'s Applications with the new revision. Check the revision each Application now renders from:
 
 [source,bash,subs="attributes+"]
 ----
@@ -190,7 +190,7 @@ user-monitoring-hcp-1   lab-1
 virtualization-hcp-1    lab-1
 ----
 
-There is one Application per directory in `stack/`, whether or not the element is on for the cluster; one with nothing to render stays empty. Every Application of the cluster follows the pin, `lifecycle-hcp-1` too, so the cluster's build settings are read at the same commit as its configuration. `lab-1` is the commit `main` pointed to a minute ago, so nothing on the cluster changed. The hub's Applications still say `main`.
+There is one Application per directory in `stack/`, whether or not the element is on for the cluster; one with nothing to render stays empty. Every Application of the cluster follows the pin, `lifecycle-hcp-1` too, so the cluster's build settings are read at the same commit as its configuration. `lab-1` is the commit `main` already pointed to, so nothing on the cluster changed. The hub's Applications still say `main`.
 
 == Change main
 
@@ -235,7 +235,7 @@ merged PR #...: feat: rate OpenShift Pipelines policies high on the lab fleet (.
 
 == See where it landed
 
-`ship` already asked Argo CD to read the merge, so `pipelines-{hub}` syncs it within about a minute. Then run the function again:
+`ship` already asked Argo CD to read the merge, so `pipelines-{hub}` syncs it. Then run the function again:
 
 [source,bash,subs="attributes+"]
 ----
@@ -303,7 +303,7 @@ git add -A && git commit -m "chore: promote hcp-1 to lab-2"
 ship "chore: promote hcp-1 to lab-2"
 ----
 
-Within about a minute the ApplicationSets pick it up. Check:
+The ApplicationSets pick it up. Check:
 
 [source,bash,subs="attributes+"]
 ----

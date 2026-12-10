@@ -1,0 +1,22 @@
+# Hosted control planes run as pods on the hub, so the hub outgrows the default 250 pods per node.
+# One KubeletConfig per built-in pool, as Red Hat documents: on single-node OpenShift and compact
+# clusters every node is in master and worker is empty; on larger clusters the workers carry the
+# hosted control planes. Each node in a pool reboots once (on single-node OpenShift, the whole
+# cluster), so this syncs last.
+# https://docs.redhat.com/en/documentation/red_hat_openshift/4.20/optimize-nodes_nodes_managing_max_pods_proc_4
+{{- range $pool := list "master" "worker" }}
+---
+apiVersion: machineconfiguration.openshift.io/v1
+kind: KubeletConfig
+metadata:
+  name: max-pods-{{ $pool }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  machineConfigPoolSelector:
+    matchLabels:
+      pools.operator.machineconfiguration.openshift.io/{{ $pool }}: ""
+  kubeletConfig:
+    maxPods: {{ $.Values.maxPods }}
+    podsPerCore: 0  # 0 turns the per-core limit off, so maxPods alone sets the limit
+{{- end }}

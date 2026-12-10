@@ -1,5 +1,4 @@
 = What you did
-:page-duration: 5
 :lab-prs: 17
 ifeval::["{ps_start_version}" != "{ps_version}"]
 :lab-prs: 18

@@ -2,7 +2,7 @@
 
 Find what you see in the headings below. Each entry says what it means and what to do. Run every command in the Workstation tab, from `~/fleet` unless the entry says otherwise, logged in with `oc`.
 
-Most waits in this lab are normal. Argo CD reads Git on a timer, ACM evaluates Policies on a timer, and building `hcp-1` takes about 30 to 40 minutes. Check the entries under <<waiting>> before you change anything.
+Most waits in this lab are normal. Argo CD reads Git on a timer, ACM evaluates Policies on a timer, and `hcp-1` builds in several steps. Check the entries under <<waiting>> before you change anything.
 
 == The workstation
 
@@ -42,7 +42,7 @@ If you logged in with a token in xref:01-workstation.adoc[Your workstation], rep
 [[validator-404]]
 === `mise install` fails with a 404 for `policystack-validator`
 
-The validator is a binary attached to the GitHub release of the PolicyStack version your `mise.toml` pins, and `mise install` downloads it from there. A release attaches its validator binaries a few minutes after its tag appears, so a release that is only minutes old answers 404. Wait a few minutes and run `mise install` again. A 404 that lasts more than an hour means the upload failed: tell your lab administrator.
+The validator is a binary attached to the GitHub release of the PolicyStack version your `mise.toml` pins, and `mise install` downloads it from there. A release attaches its validator binaries after its tag appears, so a release that was just tagged answers 404 until they are uploaded. Wait, then run `mise install` again. If it keeps answering 404, the upload failed: tell your lab administrator.
 
 `mise run` installs a missing pinned tool before it runs a task, so the same 404 can appear inside `mise run validate`, `ship` or `mise run update` the first time a branch pins a validator you do not have yet, as after an update in xref:13-update.adoc[Keep PolicyStack current]. The fix is the same: wait, then run `mise run validate` again, or `ship` with the same title.
 
@@ -166,20 +166,17 @@ If Gitea cannot merge it because `main` changed underneath, close the pull reque
 
 A merge reaches the clusters in three hops, each on its own timer:
 
-[cols="1,2,2"]
+[cols="1,2"]
 |===
-|Hop |Normal delay |How to check
+|Hop |How to check
 
-|ApplicationSet reads fleet files on `main`
-|Within about a minute after `ship`. Up to about 6 minutes for a change that did not come through `ship`. Only matters when a fleet file was added, removed or changed.
+|ApplicationSet reads fleet files on `main`. Only matters when a fleet file was added, removed or changed.
 |`oc get applications.argoproj.io -n openshift-gitops`: the `<element>-<cluster>` or `lifecycle-<cluster>` Application exists.
 
 |Application reads `stack/` and `values/` at the fleet file's `revision`
-|Within about a minute after `ship`. Otherwise up to about 3 minutes for a branch such as `main`.
 |The Application's synced commit, below, matches `git rev-parse HEAD`.
 
 |ACM copies the Policy to the cluster and evaluates it
-|Shortly after the Application syncs.
 |`oc get policies.policy.open-cluster-management.io -n local-cluster` (or `-n hcp-1`) lists it with a compliance state.
 |===
 
@@ -273,7 +270,7 @@ oc get applicationset policystack-install -n openshift-gitops \
 
 === Application `policystack` does not sync
 
-The first sync can retry once or twice while the new ClusterRole takes effect. If `oc get applications.argoproj.io policystack -n openshift-gitops` still does not show `Synced` and `Healthy` after a few minutes, read its conditions and the last sync's message:
+The first sync can retry once or twice while the new ClusterRole takes effect. If `oc get applications.argoproj.io policystack -n openshift-gitops` still does not show `Synced` and `Healthy`, read its conditions and the last sync's message:
 
 [source,bash,subs="attributes+"]
 ----
@@ -286,7 +283,7 @@ oc get applications.argoproj.io policystack -n openshift-gitops \
 |What you see |What to do
 
 |It names `GitOpsCluster`, `Placement` or `ManagedClusterSetBinding`
-|ACM was not running yet, so its resource types did not exist. A failed sync retries five times, about 3 minutes in all, then waits for the next commit. Wait for the MultiClusterHub, then rerun both bootstrap lines:
+|ACM was not running yet, so its resource types did not exist. A failed sync retries five times, then waits for the next commit. Wait for the MultiClusterHub, then rerun both bootstrap lines:
 `oc wait mch/multiclusterhub -n open-cluster-management --for=jsonpath='{.status.phase}'=Running --timeout=20m`
 
 |`not permitted in project default`, or `forbidden`
@@ -318,7 +315,7 @@ When the Application is `Synced` and `Healthy`, the second command prints the pa
 oc patch applications.argoproj.io policystack-lab -n openshift-gitops --type merge -p '{"operation":{"sync":{}}}'
 ----
 
-Give Gitea a few minutes after the sync to start its database and create `{gitea_user}`. If the password is still empty after that, ask your lab administrator.
+After the sync, Gitea still has to start its database and create `{gitea_user}`, so run the second command again until it prints the password. If it stays empty, ask your lab administrator.
 
 [[hub-prep]]
 == Preparing the hub for `hcp-1`
@@ -349,7 +346,7 @@ oc get hyperconverged kubevirt-hyperconverged -n openshift-cnv \
   -o jsonpath='{range .status.conditions[*]}{.type}={.status}: {.message}{"\n"}{end}'
 ----
 
-`Progressing=True` is normal while the operator rolls out its components. A `Degraded=True` message names the component that fails. If it is still not `Available` 20 minutes after `config-virtualization-{hub}` turned Compliant, tell your lab administrator.
+`Progressing=True` is normal while the operator rolls out its components. A `Degraded=True` message names the component that fails. If it does not reach `Available` and the `Degraded=True` message does not change between checks, tell your lab administrator.
 
 [[hypershift-addon]]
 === The hypershift-addon is not available
@@ -376,7 +373,7 @@ oc get mce multiclusterengine -o jsonpath='{.spec.overrides.components[?(@.name=
 
 === NonCompliant and Degraded during the build
 
-For about 30 to 40 minutes after you ship the fleet file, `present-lifecycle-hcp-1` is NonCompliant and Argo CD shows `lifecycle-hcp-1` Degraded. Both are normal. The last step, `present-ready-hcp-1`, reports `Waiting for the control plane and every NodePool to reach version` until the hosted cluster is fully up.
+From the moment you ship the fleet file until the build finishes, `present-lifecycle-hcp-1` is NonCompliant and Argo CD shows `lifecycle-hcp-1` Degraded. Both are normal. The last step, `present-ready-hcp-1`, reports `Waiting for the control plane and every NodePool to reach version` until the hosted cluster is fully up.
 
 Read each step's latest message. The first step that is not Compliant is where the build is:
 
@@ -400,7 +397,7 @@ oc get policies.policy.open-cluster-management.io -n local-cluster pstack.presen
 |The message says kind `HostedCluster` is not known: HyperShift is not running, see <<hypershift-addon>>. An API denial means a value that is fixed at create changed after the HostedCluster existed, such as `controllerAvailabilityPolicy`: revert the change and ship.
 
 |`present-ready-hcp-1`
-|Normal while the cluster builds. If it is still waiting after 40 minutes, follow the entries below in order.
+|Normal while the cluster builds. If the HostedCluster's conditions do not change between checks, follow the entries below in order.
 |===
 
 HyperShift has no failed state. It retries until the cause is gone, so for every problem below, fixing the cause is enough: the build carries on by itself, and you never destroy and rebuild.
@@ -521,7 +518,7 @@ oc patch ingresscontroller -n openshift-ingress-operator default --type=json \
   -p '[{"op":"add","path":"/spec/routeAdmission","value":{"wildcardPolicy":"WildcardsAllowed"}}]'
 ----
 
-The hub's router pods restart once, so other tabs may blink. Within a few minutes `console` and `ingress` turn available, `PROGRESS` turns `Completed`, and `present-ready-hcp-1` turns Compliant.
+The hub's router pods restart once, so other tabs may blink. Then `console` and `ingress` turn available, `PROGRESS` turns `Completed`, and `present-ready-hcp-1` turns Compliant.
 
 [[not-imported]]
 === `hcp-1` is not imported
@@ -537,7 +534,7 @@ oc get managedcluster hcp-1 \
 
 `JOINED` and `AVAILABLE` must both be `True`. If they are not, the condition messages say which part of the import is missing.
 
-If the ManagedCluster does not exist 10 minutes after the HostedCluster turned `AVAILABLE`, check that automatic import is not turned off on this hub:
+If the HostedCluster is `AVAILABLE` and repeated checks still show no ManagedCluster, check that automatic import is not turned off on this hub:
 
 [source,bash]
 ----
@@ -594,11 +591,11 @@ oc get klusterlet klusterlet-hcp-1 -o json \
   | oc replace -f -
 ----
 
-The ManagedCluster goes away shortly after, and the destroy continues on its own.
+Then the ManagedCluster goes away, and the destroy continues on its own.
 
 === Stuck at `absent-destroyed-hcp-1`
 
-The message is `Waiting for HyperShift to delete the NodePools and the control plane`. HyperShift deletes the NodePool, which deletes the worker VMs, then namespace `clusters-hcp-1` with the control plane in it. This normally takes a few minutes. See what is left:
+The message is `Waiting for HyperShift to delete the NodePools and the control plane`. HyperShift deletes the NodePool, which deletes the worker VMs, then namespace `clusters-hcp-1` with the control plane in it. See what is left:
 
 [source,bash]
 ----
@@ -608,7 +605,7 @@ oc get hostedcluster hcp-1 -n clusters \
   -o jsonpath='{range .status.conditions[*]}{.type}={.status}: {.message}{"\n"}{end}'
 ----
 
-An object that stays with a deletion in progress names, in its conditions or events, what it waits for. Do not remove the HostedCluster's own finalizer to force it: HyperShift would stop cleaning up, and the VMs and namespace `clusters-hcp-1` would stay on the hub. If the HostedCluster is still there after 30 minutes, tell your lab administrator.
+An object that stays with a deletion in progress names, in its conditions or events, what it waits for. Do not remove the HostedCluster's own finalizer to force it: HyperShift would stop cleaning up, and the VMs and namespace `clusters-hcp-1` would stay on the hub. If the HostedCluster is still there and its conditions do not change between checks, tell your lab administrator.
 
 The full list of lifecycle failures is in the link:{ps_docs}/reference/lifecycle/#troubleshooting[lifecycle reference,window=_blank].
 

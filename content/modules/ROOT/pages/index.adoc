@@ -39,30 +39,30 @@ Everything PolicyStack creates lives on the hub. Only ACM changes clusters, thro
 
 == What you will do
 
-[cols="1,4,1",options="header"]
+[cols="1,4",options="header"]
 |===
-| Module | What happens | Minutes
+| Module | What happens
 
-| xref:01-workstation.adoc[01 Your workstation] | Install the tools and log in to the hub | 10
-| xref:02-repository.adoc[02 Create your repository] | Create your fleet repository from a PolicyStack release and push it to Gitea | 15
-| xref:03-install.adoc[03 Install ACM and PolicyStack] | Install ACM, then one bootstrap command lets Argo CD install PolicyStack from your repository | 30
-| xref:04-enroll.adoc[04 The hub's fleet file] | The bootstrap gave the hub one Argo CD Application per element; read the hub's two files and the order its values apply in | 15
-| xref:05-first-config.adoc[05 Your first configuration] | Turn on user workload monitoring with seven lines in the hub's values file, then watch ACM undo a manual change | 20
-| xref:06-build-a-cluster.adoc[06 Build a cluster] | Turn on OpenShift Virtualization and MetalLB on the hub, then a 7-line fleet file starts building `hcp-1`, a hosted cluster on the hub | 30, then 30-40 in the background
-| xref:07-operators.adoc[07 Add operators] | Two lines add OpenShift Pipelines to every lab cluster; five more pin its version on the hub | 25
-| xref:08-compliance.adoc[08 Compliance as code] | Run a CIS scan on every lab cluster but `hcp-1` and waive one rule: 12 lines in two files | 25
-| xref:09-guardrails.adoc[09 Mistakes stop at the PR] | Make four common mistakes and watch the validator refuse each one | 15
-| xref:10-new-cluster.adoc[10 Meet your new cluster] | Log in to `hcp-1`, already configured from the shared layer, and see what runs where on the hub | 15
-| xref:11-change-control.adoc[11 Roll out a change safely] | Pin a cluster to a tag, roll a change out one cluster at a time, roll it back | 25
-| xref:12-handover.adoc[12 Hand ACM and GitOps to PolicyStack] | Two lines let PolicyStack manage the hub's own operators, without reinstalling them | 15
-| xref:13-update.adoc[13 Keep PolicyStack current] | Check for a PolicyStack release and see how an update arrives as a pull request | 10
-| xref:14-removal.adoc[14 Remove configuration safely] | One changed line turns an element off; see what is removed and what stays | 15
-| xref:15-destroy.adoc[15 Destroy the cluster] | One line in the fleet file deletes `hcp-1`, its control plane and its worker VMs | 20
-| xref:16-teardown.adoc[16 Uninstall PolicyStack (optional)] | Remove PolicyStack from the hub | 10
-| xref:17-wrap-up.adoc[17 What you did] | Count what you typed against what it did | 5
+| xref:01-workstation.adoc[01 Your workstation] | Install the tools and log in to the hub
+| xref:02-repository.adoc[02 Create your repository] | Create your fleet repository from a PolicyStack release and push it to Gitea
+| xref:03-install.adoc[03 Install ACM and PolicyStack] | Install ACM, then one bootstrap command lets Argo CD install PolicyStack from your repository
+| xref:04-enroll.adoc[04 The hub's fleet file] | The bootstrap gave the hub one Argo CD Application per element; read the hub's two files and the order its values apply in
+| xref:05-first-config.adoc[05 Your first configuration] | Turn on user workload monitoring with seven lines in the hub's values file, then watch ACM undo a manual change
+| xref:06-build-a-cluster.adoc[06 Build a cluster] | Turn on OpenShift Virtualization and MetalLB on the hub, then a 7-line fleet file starts building `hcp-1`, a hosted cluster on the hub
+| xref:07-operators.adoc[07 Add operators] | Two lines add OpenShift Pipelines to every lab cluster; five more pin its version on the hub
+| xref:08-compliance.adoc[08 Compliance as code] | Run a CIS scan on every lab cluster but `hcp-1` and waive one rule: 12 lines in two files
+| xref:09-guardrails.adoc[09 Mistakes stop at the PR] | Make four common mistakes and watch the validator refuse each one
+| xref:10-new-cluster.adoc[10 Meet your new cluster] | Log in to `hcp-1`, already configured from the shared layer, and see what runs where on the hub
+| xref:11-change-control.adoc[11 Roll out a change safely] | Pin a cluster to a tag, roll a change out one cluster at a time, roll it back
+| xref:12-handover.adoc[12 Hand ACM and GitOps to PolicyStack] | Two lines let PolicyStack manage the hub's own operators, without reinstalling them
+| xref:13-update.adoc[13 Keep PolicyStack current] | Check for a PolicyStack release and see how an update arrives as a pull request
+| xref:14-removal.adoc[14 Remove configuration safely] | One changed line turns an element off; see what is removed and what stays
+| xref:15-destroy.adoc[15 Destroy the cluster] | One line in the fleet file deletes `hcp-1`, its control plane and its worker VMs
+| xref:16-teardown.adoc[16 Uninstall PolicyStack (optional)] | Remove PolicyStack from the hub
+| xref:17-wrap-up.adoc[17 What you did] | Count what you typed against what it did
 |===
 
-The lab takes about 5 hours. The `hcp-1` build runs in the background from module 06 to module 10, so you keep working while it installs. Every Git change after module 02 follows the same rhythm: a branch, an edit and a commit, then one command that validates the change, opens a pull request and merges it.
+The `hcp-1` build runs in the background from module 06 to module 10, so you keep working while it installs. Every Git change after module 02 follows the same rhythm: a branch, an edit and a commit, then one command that validates the change, opens a pull request and merges it.
 
 == How the screen works
 
