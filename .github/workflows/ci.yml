@@ -77,6 +77,7 @@ jobs:
           shopt -s globstar nullglob
           attr() { yq ".asciidoc.attributes.$1" content/antora.yml; }
           V=${PS_VERSION:-$(attr ps_start_version)}
+          TO=$(attr ps_version)
           PS_REPO=$(attr ps_repo)
           HUB=$(attr hub)
           GIT_REPO=$(attr git_repo)
@@ -115,6 +116,13 @@ jobs:
           for d in "$ex"/*/; do
             n=$(basename "$d")
             echo "::group::examples/$n"
+            # Module 13: the update to ps_version, when Renovate has raised it, merged before module 14 as
+            # in the lab. A failure here is a release the guide cannot update to as written, such as a
+            # required stop: see README.md#releasing.
+            if [ "$n" = 14 ] && [ -z "$PS_VERSION" ] && [ "$TO" != "$V" ]; then
+              mise run update --to "$TO"
+              git switch -q main && git merge -q --ff-only "policystack/update-$TO"
+            fi
             git switch -q -c "lab-$n"
             [ "$n" != 06a ] || mise run ps -- add virtualization metallb
             [ "$n" != 07 ] || mise run ps -- add pipelines compliance
@@ -160,3 +168,28 @@ jobs:
             git switch -q main && git merge -q --ff-only "lab-$n"
             echo "::endgroup::"
           done
+
+  # Opens or updates the release PR; merging it tags lab-X.Y.Z and creates the GitHub release
+  # (README.md#releasing). An App token, so CI and pr-title run on the release PR.
+  release:
+    if: github.event_name == 'push' && github.repository == 'PolicyStack/demo'
+    needs: [charts, guide, lab-path]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Its deployment branch policy releases the App key to main only.
+    environment: release
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
+      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: .release-please/config.json
+          manifest-file: .release-please/manifest.json

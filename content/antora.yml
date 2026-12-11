@@ -13,11 +13,9 @@ asciidoc:
     guid: abc123
     openshift_cluster_ingress_domain: apps.cluster-abc123.example.com
     openshift_console_url: https://console-openshift-console.apps.cluster-abc123.example.com
-    # The release the learner installs, and the release the update module moves to. Keep both on
-    # the newest release. Within a major, raise only ps_version. Across a major, or onto or past a
-    # release with a `stop: true` upgrade step, raise both: module 13 does not take the learner
-    # through a required stop. Also raise both for a release that changes what the launcher writes
-    # or the install steps: modules 2 to 5 follow the install of ps_start_version.
+    # ps_start_version is the release the learner installs, ps_version the release module 13 updates
+    # to. Renovate raises ps_version. ps_start_version and ps_docs are raised by hand: README.md,
+    # "Keeping the lab current".
     ps_start_version: v2.1.0
     ps_version: v2.1.0
     ps_repo: https://github.com/PolicyStack/PolicyStack.git
