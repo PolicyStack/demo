@@ -6,11 +6,13 @@ Nothing is preinstalled for the learner beyond what the guide needs: a Git serve
 
 ## Ordering
 
-Each learner needs one RHDP order, **Field Content CI**: repository `https://github.com/PolicyStack/demo.git`, revision: a lab release tag (`lab-X.Y.Z`), path `deploy/bootstrap`, **Deploy Showroom** ticked. No cloud account: the second cluster runs on the hub.
+<!-- x-release-please-start-version -->
+Each learner needs one RHDP order, **Field Content CI**: repository `https://github.com/PolicyStack/demo.git`, revision `lab-2.1.0` (the [latest release](https://github.com/PolicyStack/demo/releases/latest)), path `deploy/bootstrap`, **Deploy Showroom** ticked. No cloud account: the second cluster runs on the hub.
+<!-- x-release-please-end -->
 
 The path is required. Left blank, the order renders `field-content` with an empty `path`, and Argo CD rejects it with `spec.source.repoURL and either spec.source.path or spec.source.chart are required`. To fix an order without reordering: `oc patch application field-content -n openshift-gitops --type merge -p '{"spec":{"source":{"path":"deploy/bootstrap"}}}'`.
 
-Order from a tag, never `main`: Argo CD keeps each lab in sync with the revision it was ordered at, so a change to `deploy/` on `main` would reach every running lab and can restart the learner's workstation.
+Order from a tag, never `main`: Argo CD keeps each lab in sync with the revision it was ordered at, so a change to `deploy/` on `main` would reach every running lab and can restart the learner's workstation. Tags never move, for the same reason. The lab's version is its own: the PolicyStack release a tag installs is `ps_start_version` in its `content/antora.yml`.
 
 One learner per cluster. A cluster runs one MultiClusterHub, and the install chart's objects have fixed names.
 
@@ -33,7 +35,7 @@ RHDP's `field-content` Application renders `deploy/bootstrap`, which creates onl
 
 | Object | Why |
 |---|---|
-| Namespace, CatalogSource, OperatorGroup and Subscription `gitea-operator` | The Gitea operator, as RHDP's `ocp4_workload_gitea_operator` installs it (catalog v2.1.0) |
+| Namespace, CatalogSource, OperatorGroup and Subscription `gitea-operator` | The Gitea operator, as RHDP's `ocp4_workload_gitea_operator` installs it (its own catalog image) |
 | Role and RoleBinding `argocd-gitea` in `gitea`, RoleBinding `argocd-admin` in `workstation` | Let the controller create the Gitea CR, Gitea's Route and the workstation. Nothing cluster-wide |
 | Secret `cluster-admin` in `workstation` | The order's `deployer.apiUrl`, `openshift.adminUsername` and `openshift.adminPassword`, which the workstation reads as environment variables so module 1 logs in with one `oc login` command. Rendered only when the order passes the password; without it the learner copies a token from the console |
 | ClusterRole and ClusterRoleBinding `argocd-kubeletconfig`, KubeletConfigs `max-pods-master` and `max-pods-worker` | Raises the pods per node from OpenShift's 250 to `maxPods` (500), Red Hat's figure for clusters that host control planes, because each hosted cluster runs its control plane as pods on the hub. One per built-in pool, so it works on single-node OpenShift (the node is in `master`) and on multi-node clusters. Synced last: the Machine Config Operator reboots every node once right after the order, and on single-node OpenShift the whole lab is down until the node is back. The grant lets the controller manage KubeletConfigs and nothing else |
@@ -55,7 +57,9 @@ The workstation's Route has no login of its own, the same as Showroom's built-in
 | `content/modules/ROOT/examples/` | Every file the learner writes, included by the pages and validated by CI |
 | `deploy/bootstrap/` | Helm chart the order's path points at |
 | `deploy/lab/` | Plain manifests: Gitea and the workstation |
-| `.github/workflows/ci.yml` | Lints the charts, builds the guide with Showroom's Antora image, and runs the learner's path through the real launcher and validator |
+| `.github/workflows/ci.yml` | Lints the charts, builds the guide with Showroom's Antora image, runs the learner's path through the real launcher and validator, then opens the release PR |
+| `.github/workflows/pr-title.yml` | Requires a Conventional Commit PR title, which becomes the squash commit and sets the release |
+| `.release-please/`, `renovate.json` | Releases and dependency updates ([Releasing](#releasing)) |
 
 Build the guide locally:
 
@@ -63,15 +67,49 @@ Build the guide locally:
 podman run --rm -v "$PWD:/antora:z" -w /antora --entrypoint antora quay.io/rhpds/antora:v1.3.0 --log-failure-level=warn site.yml
 ```
 
-## Keeping the lab current
+## Releasing
 
-For each PolicyStack release, by hand:
+[release-please](https://github.com/googleapis/release-please) cuts every release, the same way as in [PolicyStack](https://policystk.io/latest/contributing/#releases). PRs are squash-merged, and the PR title, a Conventional Commit, becomes the commit that decides the release:
 
-1. Open a PR that sets `ps_version` in `content/antora.yml` to the new release. Module 13 then runs a real update from `ps_start_version`. Within a major that is enough, unless the release changes what the launcher writes or the install steps: modules 2 to 5 follow the install of `ps_start_version`, so raise it too. Across a major, or past a release that ships an `upgrades/` step with `stop: true`, the launcher refuses the update (`required stop`): raise `ps_start_version` to the new release as well, and update the pages to match.
-2. Read the release notes and diff what the guide follows: `git diff <old>..<new> -- docs/start/install.md docs/reference/install.md docs/guides/lifecycle.md docs/reference/lifecycle.md docs/elements/compliance.md docs/guides/operators.md docs/guides/upgrading.md docs/reference/launcher.md docs/reference/fleet.md docs/develop/elements.md mise.toml tools/policystack/ tools/sample-element/ tools/create-element.sh tools/doc-generator.py install/ lifecycle/ stack/{acm,gitops,user-monitoring,virtualization,metallb,pipelines,compliance}/`.
-3. CI must pass: the `lab-path` job installs `ps_start_version` and validates every file the guide shows.
-4. Run one order end to end, then tag `lab-X.Y.Z`.
+| PR title | Release | For |
+|---|---|---|
+| `feat: ...` | Minor, `lab-2.1.0` to `lab-2.2.0` | A new or changed module, a new PolicyStack release |
+| `fix: ...`, `docs: ...` | Patch, `lab-2.1.0` to `lab-2.1.1` | A guide correction, a `deploy/` fix or image bump |
+| `feat!: ...` | Major, `lab-2.1.0` to `lab-3.0.0` | A change to how the lab is ordered |
+| `chore`, `ci`, `test`, `refactor`, `build` | None | This README, CI, anything a learner never sees |
 
-To start learners on the new release, raise `ps_start_version` to it as well.
+`docs` releases here, unlike PolicyStack: the guide is what the lab ships. Changes only under `.github/` or `.release-please/` never release, whatever the title.
 
-Infrastructure pins are bumped by hand, each with one test order: the terminal and `s2i-base` image digests in `deploy/lab/workstation.yaml`, the Gitea catalog digest in `deploy/bootstrap/values.yaml` and `giteaImageTag` in `deploy/lab/gitea.yaml`. After a terminal image bump, check that the pod log shows `custom index.html: /opt/ttyd/index.html` and that **Run** still works: the `-I` in `RUNCOMMAND` relies on the image's `runttyd` expanding it unquoted.
+On each push to `main`, after CI passes, release-please opens or updates one PR, `chore(main): release lab X.Y.Z`, with the changelog. To release:
+
+1. Order the lab with that PR's branch, `release-please--branches--main--components--lab`, as the revision, and run it end to end. Merge nothing else into `main` meanwhile: each merge updates the branch, and the running test lab with it.
+2. Merge the release PR. release-please tags `lab-X.Y.Z`, creates the GitHub release and marks it **Latest**, and updates the order line above.
+
+A release found broken is fixed forward with the next patch. Never move or delete a tag: running labs follow it.
+
+### Keeping the lab current
+
+[Renovate](https://docs.renovatebot.com/) opens the update PRs, weekly, from the PolicyStack organization's preset:
+
+| PR | Title type | What to check |
+|---|---|---|
+| A new PolicyStack release in `ps_version`, an hour after its tag | `feat` | CI's `lab-path` runs module 13's update to it, before module 14. Read the release notes and diff what the guide follows (below) |
+| Image digests and patch releases in `deploy/` | `fix` | One test order, the release's own |
+| GitHub Actions | `chore` | CI passes |
+
+A PolicyStack major, and a minor or major of the terminal image, Gitea or its catalog, waits for approval in the **Dependency Dashboard** issue: each needs pages or a test order changed with it.
+
+The rest is by hand:
+
+- **`ps_start_version` and `ps_docs`**, the release the learner installs and its docs. Modules 2 to 5 follow its install, and `examples/03` copies what the launcher writes. Raise both to the newest release, with the docs links in this README's first paragraph and the first lines of `examples/03/values/clusters/demo-hub.yaml`, when `lab-path`'s update fails on Renovate's `ps_version` PR (a release with a `stop: true` upgrade step, or one the update cannot reach as the guide is written; a 404 for `policystack-validator` only needs a re-run), across a major, or when a release changes what the launcher writes or the install steps.
+- **What the guide follows**, on every PolicyStack bump: `git diff <old>..<new> -- docs/start/install.md docs/reference/install.md docs/guides/lifecycle.md docs/reference/lifecycle.md docs/elements/compliance.md docs/guides/operators.md docs/guides/upgrading.md docs/reference/launcher.md docs/reference/fleet.md docs/develop/elements.md mise.toml tools/policystack/ tools/sample-element/ tools/create-element.sh tools/doc-generator.py install/ lifecycle/ stack/{acm,gitops,user-monitoring,virtualization,metallb,pipelines,compliance}/`.
+- **The Antora image** in `ci.yml` follows the one Showroom builds with, not the newest tag.
+- **After a terminal image bump**, check in the test order that the pod log shows `custom index.html: /opt/ttyd/index.html` and that **Run** still works: the `-I` in `RUNCOMMAND` relies on the image's `runttyd` expanding it unquoted.
+
+### Repository settings
+
+Set once, by an organization admin:
+
+- **General**: allow squash merging only, with the PR title as the commit message. A merge commit counts a PR's title twice in the changelog.
+- **Rulesets**: on `main`, require a PR and the checks `charts`, `guide`, `lab-path` and `pr-title`, and block force pushes. On tags `lab-*`, block updates and deletions with no bypass.
+- **Environment `release`**: deployment branches `main` only, with the release App's `RELEASE_APP_CLIENT_ID` variable and `RELEASE_APP_PRIVATE_KEY` secret, as in PolicyStack. Add this repository to the App's and to Renovate's repository access.

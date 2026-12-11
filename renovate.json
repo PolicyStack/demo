@@ -1,0 +1,54 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["local>PolicyStack/.github:renovate-config"],
+  "kubernetes": { "managerFilePatterns": ["/^deploy/lab/.+\\.yaml$/"] },
+  "customManagers": [
+    {
+      "description": "The PolicyStack release module 13 updates to. ps_start_version and ps_docs are raised by hand",
+      "customType": "regex",
+      "managerFilePatterns": ["/^content/antora\\.yml$/"],
+      "matchStrings": ["\\sps_version: (?<currentValue>v\\S+)"],
+      "datasourceTemplate": "github-tags",
+      "depNameTemplate": "PolicyStack/PolicyStack"
+    },
+    {
+      "description": "The Gitea CR keeps the image and its tag in separate fields",
+      "customType": "regex",
+      "managerFilePatterns": ["/^deploy/lab/gitea\\.yaml$/"],
+      "matchStrings": ["giteaImage: (?<depName>\\S+)\\s+giteaImageTag: \"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The org preset turns off version updates from regex managers",
+      "matchManagers": ["custom.regex"],
+      "enabled": true
+    },
+    {
+      "description": "A new PolicyStack release is a lab minor, raised once its validator binaries are attached",
+      "matchPackageNames": ["PolicyStack/PolicyStack"],
+      "semanticCommitType": "feat",
+      "commitMessageTopic": "PolicyStack",
+      "minimumReleaseAge": "1 hour"
+    },
+    {
+      "description": "Across a major, ps_start_version and the pages move too",
+      "matchPackageNames": ["PolicyStack/PolicyStack"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "What an order deploys is a lab patch. Patches get their own PR while a newer minor waits for approval",
+      "matchFileNames": ["deploy/**"],
+      "semanticCommitType": "fix",
+      "separateMinorPatch": true
+    },
+    {
+      "description": "The terminal's OpenShift line, Gitea and its catalog move on approval: each needs a test order",
+      "matchFileNames": ["deploy/**"],
+      "matchUpdateTypes": ["major", "minor"],
+      "dependencyDashboardApproval": true
+    }
+  ]
+}
