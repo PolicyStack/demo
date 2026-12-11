@@ -162,7 +162,7 @@ oc --kubeconfig ~/hcp-1.kubeconfig get csv -n openshift-operators | grep pipelin
 openshift-pipelines-operator-rh.v...   Red Hat OpenShift Pipelines   ...   Succeeded
 ----
 
-The *Pipelines* menu is still in the hub's console, and the PipelineRun you created in module 7 is still in its project. Nothing was deleted on either cluster.
+The operator still runs on both clusters, and the PipelineRun you created in module 7 is still in its project. Nothing was deleted on either cluster.
 
 What did change is who looks after the operator. Its Subscription keeps the approval mode the OperatorPolicy last set, and the two clusters differ:
 

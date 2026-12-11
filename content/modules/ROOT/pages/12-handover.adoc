@@ -258,11 +258,11 @@ the OperatorGroup name: compare `operatorGroup.name` with `oc get operatorgroups
 
 == Nothing was reinstalled
 
-Take the snapshot again and compare:
+Take the snapshot again and compare. The workstation has no `diff`, so git compares the two:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
-diff ~/operators-before.txt <(operators) && echo "no change"
+git --no-pager diff --no-index ~/operators-before.txt <(operators) && echo "no change"
 ----
 
 [source,text]

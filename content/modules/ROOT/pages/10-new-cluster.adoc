@@ -198,12 +198,11 @@ oc --kubeconfig ~/hcp-1.kubeconfig whoami --show-console
 oc extract -n clusters secret/$(oc get hostedcluster hcp-1 -n clusters -o jsonpath='{.status.kubeadminPassword.name}') --to=-
 ----
 
-The URL is `https://console-openshift-console.apps.hcp-1.{openshift_cluster_ingress_domain}`. The second command prints the password. Open the URL in a new browser tab and log in as `kubeadmin`. The browser may warn about the certificate, which the new cluster generated for itself; accept the warning for this lab.
+The URL is link:https://console-openshift-console.apps.hcp-1.{openshift_cluster_ingress_domain}[https://console-openshift-console.apps.hcp-1.{openshift_cluster_ingress_domain},window=_blank]. The second command prints the password. Open the link, which opens in a new browser tab, and log in as `kubeadmin`. The browser may warn about the certificate, which the new cluster generated for itself; accept the warning for this lab.
 
 On `hcp-1`, look for:
 
 * Operators > Installed Operators lists Red Hat OpenShift Pipelines, and not the Compliance Operator.
-* The navigation has a Pipelines section, the same one the hub got in module 07.
 * Compute > Nodes lists the two workers and no control plane nodes.
 
 .Where the pull secret and SSH key went (optional)

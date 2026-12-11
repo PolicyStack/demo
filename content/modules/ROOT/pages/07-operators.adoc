@@ -163,7 +163,7 @@ oc wait tektonconfig config --for=condition=Ready --timeout=10m
 tektonconfig.operator.tekton.dev/config condition met
 ----
 
-Reload the link:{openshift_console_url}[OpenShift console,window=_blank]. The navigation now has a *Pipelines* section, added by the operator's console plugin.
+The operator also ships a console plugin with a *Pipelines* section. An operator installed from a Subscription, as here, leaves its plugin switched off, and the `pipelines` element in this PolicyStack release does not switch it on. This lab uses the terminal instead.
 
 Run a pipeline in a new project. This PipelineRun carries its pipeline inline, so it needs no other object. It runs as the ServiceAccount `pipeline`, which the operator adds to every new project only after the project exists, so wait for it first:
 
@@ -200,7 +200,7 @@ Delivered by one line in Git
 
 Without the wait, the run can start before `pipeline` exists and fail at once with `serviceaccounts "pipeline" not found`. The commands wait for and read only the run they created, so if that happens, run the block again: `oc new-project` reports that `ps-demo` already exists, and the rest starts a new run.
 
-The same run and its log are in the console's *Pipelines* section, in project `ps-demo`.
+In the console, the run's pod and its log are under *Workloads > Pods* in project `ps-demo`.
 
 == Pin the version
 
