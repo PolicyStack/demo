@@ -124,7 +124,7 @@ Watch the Policy until it turns Compliant. Press kbd:[Ctrl+C] to stop watching:
 oc get policies.policy.open-cluster-management.io -n pstack absent-lifecycle-hcp-1 -w
 ----
 
-In a second terminal window, or after you stop the watch, read where the chain is. ACM's copy of the Policy in the hub's own namespace, `local-cluster`, reports each step with its latest message:
+After you stop the watch, read where the chain is. ACM's copy of the Policy in the hub's own namespace, `local-cluster`, reports each step with its latest message:
 
 [source,bash,role=execute,subs="attributes+"]
 ----

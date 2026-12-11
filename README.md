@@ -50,7 +50,7 @@ The workstation's Route has no login of its own, the same as Showroom's built-in
 | Path | What |
 |---|---|
 | `site.yml`, `ui-config.yml`, `content/` | The Showroom guide (Antora). RHDP requires these at the root |
-| `supplemental-ui/` | Additions to Showroom's theme: the Run button for the Workstation tab |
+| `supplemental-ui/` | Additions to Showroom's theme: the Run button for the Workstation tab and the runnable blocks' colour |
 | `content/antora.yml` | Lab attributes. `ps_start_version` is the PolicyStack release the learner installs; `ps_version` is the release module 13 updates to |
 | `content/modules/ROOT/examples/` | Every file the learner writes, included by the pages and validated by CI |
 | `deploy/bootstrap/` | Helm chart the order's path points at |
