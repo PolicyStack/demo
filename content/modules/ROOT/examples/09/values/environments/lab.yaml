@@ -1,0 +1,4 @@
+  banner:
+    enabled: true
+    config:
+      text: "Lab cluster managed by PolicyStack: change it in Git"
