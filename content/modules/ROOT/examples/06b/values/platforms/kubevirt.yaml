@@ -1,0 +1,12 @@
+# How the lab builds hosted clusters on the hub's OpenShift Virtualization. Only lifecycle/ reads install.
+install:
+  platform: KubeVirt
+  credential:
+    namespace: open-cluster-management
+    name: kubevirt-secret
+  hostedCluster:
+    spec:
+      controllerAvailabilityPolicy: SingleReplica  # one copy of each control-plane pod: a lab hub
+  nodePools:
+    workers:
+      replicas: 2

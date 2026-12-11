@@ -9,7 +9,7 @@ the same PR and merge as every other change in this lab.
 
 The launcher wrote down which release each part of your repository came from. Look at it:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 git switch main && git pull
@@ -22,9 +22,11 @@ grep _commit .copier-answers.yml stack/*/.copier-answers.yml
 stack/acm/.copier-answers.yml:_commit: {ps_start_version}
 stack/compliance/.copier-answers.yml:_commit: {ps_start_version}
 stack/gitops/.copier-answers.yml:_commit: {ps_start_version}
+stack/metallb/.copier-answers.yml:_commit: {ps_start_version}
 stack/pipelines/.copier-answers.yml:_commit: {ps_start_version}
 stack/upgrade/.copier-answers.yml:_commit: {ps_start_version}
 stack/user-monitoring/.copier-answers.yml:_commit: {ps_start_version}
+stack/virtualization/.copier-answers.yml:_commit: {ps_start_version}
 ----
 
 These are copier's answers files. There is one for the framework and one per element:
@@ -74,7 +76,7 @@ You then review the commits and open a PR. Each part reaches the clusters on its
 
 | Elements, `lifecycle/`, `lib/`
 | Argo CD, from your repository at each fleet file's `revision`
-| Clusters on `revision: main` (both of yours since module 11): within minutes of the merge. Clusters pinned to a tag:
+| Clusters on `revision: main` (both of yours since module 11): when the change merges. Clusters pinned to a tag:
 when you move the pin.
 
 | ACM and GitOps operators
@@ -84,7 +86,7 @@ when you move the pin.
 | Install chart (`install/`)
 | Application `policystack` on the hub, from your repository at the hub file's `installRevision`, or at `main` without
 one
-| `fleet/hubs/{hub}.yaml` has no `installRevision`: within minutes of the merge, together with both clusters.
+| `fleet/hubs/{hub}.yaml` has no `installRevision`: when the change merges, together with both clusters.
 |===
 
 ifeval::["{ps_start_version}" == "{ps_version}"]
@@ -93,7 +95,7 @@ ifeval::["{ps_start_version}" == "{ps_version}"]
 This lab installed {ps_start_version}, the newest release when the lab was published. Check whether anything newer
 exists:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 mise run ps -- update
 ----
@@ -177,7 +179,7 @@ instruction it prints.
 
 After `y`, the branch holds one commit per part:
 
-[source,bash]
+[source,text]
 ----
 git log --format=%s main..
 # chore(policystack): update user-monitoring to v1.1.0
@@ -187,8 +189,8 @@ git log --format=%s main..
 # chore(policystack): upgrade steps for v1.1.0
 ----
 
-A framework update takes about 15 seconds, an element a few. If you had edited a file in `stack/` that upstream also
-changed, the update pauses on a conflict and prints the three commands that finish it.
+If you had edited a file in `stack/` that upstream also changed, the update pauses on a conflict and prints the three
+commands that finish it.
 ====
 
 == How install/ reaches the hub
@@ -196,12 +198,12 @@ changed, the update pauses on a conflict and prints the three commands that fini
 No Helm release is involved. The bootstrap command in module 3 applied one object, the ApplicationSet
 `policystack-install`. It reads `fleet/hubs/{hub}.yaml` and generates the Application `policystack`, which syncs
 `install/` from your repository at the hub file's `installRevision`, or at `main` without one. Your hub file has no
-`installRevision`, so a framework update that changes `install/` reaches the hub within minutes of the merge, at the
-same time as both clusters. Nothing is run by hand.
+`installRevision`, so a framework update that changes `install/` reaches the hub when it merges, at the same time
+as both clusters. Nothing is run by hand.
 
 Check the Application and the commit it synced:
 
-[source,bash]
+[source,bash,role=execute]
 ----
 oc get applications.argoproj.io policystack -n openshift-gitops
 oc get applications.argoproj.io policystack -n openshift-gitops \
@@ -238,7 +240,7 @@ link:https://github.com/PolicyStack/PolicyStack/releases[GitHub,window=_blank], 
 . Start from an up-to-date `main` with nothing uncommitted. The launcher refuses any uncommitted change or untracked
 file.
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 git switch main && git pull
@@ -249,7 +251,7 @@ git status --short
 
 . Run the update:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 mise run update --to {ps_version}
 ----
@@ -309,7 +311,7 @@ taken first. Run `mise run update`, pick the release it offers, ship it, then ru
 
 . Review what changed. One commit per part:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git log --format=%s main..
 git diff --stat main..
@@ -323,7 +325,7 @@ changed unless an upgrade step rewrote one.
 
 . See whether the update changes `install/`:
 +
-[source,bash]
+[source,bash,role=execute]
 ----
 git diff --stat main.. -- install/
 ----
@@ -335,7 +337,7 @@ clusters move together.
 . Ship it. `ship` works on the update branch like on any other: it runs the validator again, pushes, opens the PR and
 merges it.
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 ship "chore(policystack): update to {ps_version}"
 ----
@@ -346,9 +348,10 @@ ship "chore(policystack): update to {ps_version}"
 merged PR #...: chore(policystack): update to {ps_version} (...)
 ----
 
-. Watch it arrive. Within a few minutes Argo CD renders every Application from the new `main`:
+. Watch it arrive. `ship` already asked Argo CD to read the merge, so Argo CD renders every Application from the new
+`main`:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io -n openshift-gitops
 oc get policies.policy.open-cluster-management.io -n pstack
@@ -381,7 +384,7 @@ link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/gui
 ****
 ifeval::["{ps_start_version}" == "{ps_version}"]
 * Files changed: none. One command checked upstream and confirmed you are on the newest release.
-* You saw where the release of each part is recorded (7 answers files) and what an update would do: a branch, one
+* You saw where the release of each part is recorded (9 answers files) and what an update would do: a branch, one
 commit per part, validate, then your normal PR.
 endif::[]
 ifeval::["{ps_start_version}" != "{ps_version}"]

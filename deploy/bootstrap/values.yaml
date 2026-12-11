@@ -6,6 +6,11 @@ gitops:
 gitea:
   catalogImage: quay.io/rhpds/gitea-catalog:v2.1.0@sha256:4db0a36a1075121ffdd5fd1fb68eba8097a7246a58c1f52d9fdbe9b3a6d7d80d
 
+# Pods per node (kubelet maxPods; OpenShift's default is 250), for the master and worker pools. Each
+# hosted cluster runs its control plane as pods on the hub. Changing it reboots every node once; on
+# single-node OpenShift the whole cluster is down during the reboot.
+maxPods: 500
+
 # The cluster administrator and API URL from the order: deployer.apiUrl comes from the role,
 # openshift.* from the catalog item. Without a password, no Secret is rendered and the learner logs in
 # with a token from the console instead.

@@ -1,8 +1,8 @@
 = Roll out a change safely
 
-Until now every merge reached both clusters within minutes, because both fleet files say `revision: main`. That suits a lab. In production you want a change to land on one cluster, prove itself there, and only then move on, with a record of each step. PolicyStack does this with one key you have already written: `revision`.
+Until now every merge reached both clusters, because both fleet files say `revision: main`. That suits a lab. In production you want a change to land on one cluster, prove itself there, and only then move on, with a record of each step. PolicyStack does this with one key you have already written: `revision`.
 
-In this module you freeze `aws-sno-1` on a tag, ship a change that only the hub takes, promote it to `aws-sno-1`, roll it back, and finally put `aws-sno-1` back on `main`. Each step is a one-line edit of a fleet file.
+In this module you freeze `hcp-1` on a tag, ship a change that only the hub takes, promote it to `hcp-1`, roll it back, and finally put `hcp-1` back on `main`. Each pin move is a one-line edit of a fleet file.
 
 == How a pin works
 
@@ -16,7 +16,7 @@ Two facts from xref:04-enroll.adoc[The hub's fleet file] decide everything here:
 |`revision` |A change reaches the cluster |Use for
 
 |A branch, such as `main`
-|Within minutes of every merge to that branch
+|On every merge to that branch
 |Lab and nonprod clusters you want current
 
 |A tag, such as `lab-1`
@@ -30,63 +30,61 @@ Two facts from xref:04-enroll.adoc[The hub's fleet file] decide everything here:
 
 Moving a pin updates the cluster in place. Application names are `<element>-<cluster>` and carry no revision, so Argo CD patches the existing Policies instead of deleting and recreating them. Nothing is removed from the cluster, and compliance history continues.
 
-The change you roll out is a second compliance waiver in `values/environments/lab.yaml`, the layer both clusters read. It is harmless, and you can see it in the rendered Policy of each cluster. Here is the whole module:
+The change you roll out raises the severity of the OpenShift Pipelines Policies in `values/environments/lab.yaml`, the layer both clusters read. Both clusters run Pipelines. Compliance would not do here: it runs on the hub only, because `values/clusters/hcp-1.yaml` turns it off for `hcp-1` (xref:08-compliance.adoc[Compliance as code]). The change is harmless, and you can see it in the rendered Policy of each cluster. Here is the whole module:
 
 [cols="2,2,2"]
 |===
-|Step |`{hub}` reads `main` and waives |`aws-sno-1` reads and waives
+|Step |`{hub}` reads `main`: severity |`hcp-1` reads: severity
 
-|Pin `aws-sno-1` to `lab-1`
-|`cipher`
-|`lab-1`: `cipher`
+|Pin `hcp-1` to `lab-1`
+|`medium`
+|`lab-1`: `medium`
 
-|Add a second waiver on `main`
-|`cipher`, `audit`
-|`lab-1`: `cipher`
+|Raise the severity on `main`
+|`high`
+|`lab-1`: `medium`
 
-|Promote `aws-sno-1` to `lab-2`
-|`cipher`, `audit`
-|`lab-2`: `cipher`, `audit`
+|Promote `hcp-1` to `lab-2`
+|`high`
+|`lab-2`: `high`
 
 |Roll back to `lab-1`
-|`cipher`, `audit`
-|`lab-1`: `cipher`
+|`high`
+|`lab-1`: `medium`
 
 |Follow `main` again
-|`cipher`, `audit`
-|`main`: `cipher`, `audit`
+|`high`
+|`main`: `high`
 |===
 
-`cipher` and `audit` are short for the rules `api-server-encryption-provider-cipher` and `audit-log-forwarding-enabled`.
+== A way to see each cluster's severity
 
-== A way to see each cluster's waivers
+Every template PolicyStack renders carries a severity: `low`, `medium`, `high` or `critical`. ACM reports it with the template when it is NonCompliant; it creates and changes nothing on the cluster. The `pipelines` element renders one Policy per cluster, `install-pipelines-<cluster>`, with three templates: the namespace, the CSV status check and the OperatorPolicy. Define a small shell function for this module that prints their severities for both clusters:
 
-The waived rules end up as one list inside `findings-compliance-<cluster>`, the Policy you met in xref:08-compliance.adoc[Compliance as code]. Define a small shell function for this module that prints that list for both clusters:
-
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
-waivers() {
-  for c in {hub} aws-sno-1; do
-    echo "$c: $(oc get policies.policy.open-cluster-management.io findings-compliance-$c -n pstack -o yaml \
-      | sed -n 's/.*waived := list \(.*\) }}.*/\1/p' | head -1)"
+severities() {
+  for c in {hub} hcp-1; do
+    echo "$c: $(oc get policies.policy.open-cluster-management.io install-pipelines-$c -n pstack \
+      -o jsonpath='{.spec.policy-templates[*].objectDefinition.spec.severity}')"
   done
 }
-waivers
+severities
 ----
 
 [source,text,subs="attributes+"]
 ----
-{hub}: "api-server-encryption-provider-cipher"
-aws-sno-1: "api-server-encryption-provider-cipher"
+{hub}: medium medium medium
+hcp-1: medium medium medium
 ----
 
-These are the root Policies in `pstack`, exactly as Argo CD rendered them from Git. If you waived a different rule in module 08, you see that name instead. The function lives only in this shell; if you open a new one, define it again.
+One word per template. These are the root Policies in `pstack`, exactly as Argo CD rendered them from Git. The function lives only in this shell; if you open a new one, define it again.
 
 == Tag the current state
 
 A tag is a name for one commit that does not move when `main` does. Tag what `main` holds now and push the tag to Gitea, where Argo CD can see it:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 git switch main && git pull -q
@@ -104,14 +102,14 @@ The tags are yours: Argo CD reads only your repository, and copier copies none o
 
 NOTE: Anyone with push rights can move or delete a tag, which changes or breaks every cluster pinned to it. On GitHub, protect your release tags with a tag ruleset that blocks updates and deletion, or pin commit SHAs.
 
-== Pin aws-sno-1 to lab-1
+== Pin hcp-1 to lab-1
 
 Change one line in the cluster's fleet file:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c pin-lab-1
-sed -i 's/^revision: main$/revision: lab-1/' fleet/aws-sno-1.yaml
+sed -i 's/^revision: main$/revision: lab-1/' fleet/hcp-1.yaml
 git diff
 ----
 
@@ -128,9 +126,9 @@ git diff
 ====
 `ship` runs the validator, and its rule POLICY052 resolves every `revision` the way Argo CD does. It also checks that the commit holds everything the fleet file uses: `stack/`, `lifecycle/` for a cluster with `hub`, the `upgrade` element for `version` and `channel`, and every `valueFiles` entry. Pin a tag nobody created:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
-sed -i 's/^revision: lab-1$/revision: lab-9/' fleet/aws-sno-1.yaml
+sed -i 's/^revision: lab-1$/revision: lab-9/' fleet/hcp-1.yaml
 mise run validate
 ----
 
@@ -138,7 +136,7 @@ mise run validate
 ----
 ...
 error POLICY052 revision "lab-9" is not a tag, branch or commit SHA of this repository
-    at fleet/aws-sno-1.yaml
+    at fleet/hcp-1.yaml
 
 1 error(s), 0 warning(s)
 ...
@@ -146,9 +144,9 @@ error POLICY052 revision "lab-9" is not a tag, branch or commit SHA of this repo
 
 Put the pin back before you continue:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
-sed -i 's/^revision: lab-9$/revision: lab-1/' fleet/aws-sno-1.yaml
+sed -i 's/^revision: lab-9$/revision: lab-1/' fleet/hcp-1.yaml
 ----
 ====
 
@@ -156,10 +154,10 @@ WARNING: The validator looks for tags in your clone. A tag you created but did n
 
 Commit and ship:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
-git add -A && git commit -m "chore: pin aws-sno-1 to lab-1"
-ship "chore: pin aws-sno-1 to lab-1"
+git add -A && git commit -m "chore: pin hcp-1 to lab-1"
+ship "chore: pin hcp-1 to lab-1"
 ----
 
 [source,text]
@@ -167,65 +165,41 @@ ship "chore: pin aws-sno-1 to lab-1"
 ...
 ok: no findings
 ...
-merged PR #...: chore: pin aws-sno-1 to lab-1 (...)
+merged PR #...: chore: pin hcp-1 to lab-1 (...)
 ----
 
-Within a few minutes the ApplicationSets regenerate `aws-sno-1`'s Applications with the new revision. If you do not want to wait, ask both ApplicationSets to re-read Git now (an Argo CD mechanism, not a PolicyStack one):
+`ship` already asked Argo CD to read the merge, so the ApplicationSets regenerate `hcp-1`'s Applications with the new revision. Check the revision each Application now renders from:
 
-[source,bash,subs="attributes+"]
-----
-for a in policystack policystack-lifecycle; do
-  oc annotate applicationset $a -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
-done
-----
-
-Check the revision each Application now renders from:
-
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io -n openshift-gitops \
-  -o custom-columns=NAME:.metadata.name,REVISION:.spec.source.targetRevision | grep -E '^NAME|aws-sno-1'
+  -o custom-columns=NAME:.metadata.name,REVISION:.spec.source.targetRevision | grep -E '^NAME|hcp-1'
 ----
 
 [source,text]
 ----
-NAME                        REVISION
-acm-aws-sno-1               lab-1
-compliance-aws-sno-1        lab-1
-gitops-aws-sno-1            lab-1
-lifecycle-aws-sno-1         lab-1
-pipelines-aws-sno-1         lab-1
-upgrade-aws-sno-1           lab-1
-user-monitoring-aws-sno-1   lab-1
+NAME                    REVISION
+acm-hcp-1               lab-1
+compliance-hcp-1        lab-1
+gitops-hcp-1            lab-1
+lifecycle-hcp-1         lab-1
+metallb-hcp-1           lab-1
+pipelines-hcp-1         lab-1
+upgrade-hcp-1           lab-1
+user-monitoring-hcp-1   lab-1
+virtualization-hcp-1    lab-1
 ----
 
-Every Application of the cluster follows the pin, `lifecycle-aws-sno-1` too, so the cluster's build settings are read at the same commit as its configuration. `lab-1` is the commit `main` pointed to a minute ago, so nothing on the cluster changed. The hub's Applications still say `main`.
+There is one Application per directory in `stack/`, whether or not the element is on for the cluster; one with nothing to render stays empty. Every Application of the cluster follows the pin, `lifecycle-hcp-1` too, so the cluster's build settings are read at the same commit as its configuration. `lab-1` is the commit `main` already pointed to, so nothing on the cluster changed. The hub's Applications still say `main`.
 
 == Change main
 
-Add a second waiver to the layer both clusters read. It waives a different finding: `audit-log-forwarding-enabled`, the CIS check that the API server's audit logs are forwarded off the cluster. Nothing in this lab forwards them, so it fails on both clusters. First check the result on the hub, as in module 08:
+Make the Pipelines Policies report `high` instead of `medium` on every lab cluster. An element's `default` block holds what every Policy of the element uses unless the Policy sets its own. Helm merges your `default` into the element's, so the `remediationAction: enforce` the element sets there stays. The command adds two lines under `enabled: true` in the `pipelines` block:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
-oc get ccr -n openshift-compliance ocp4-cis-audit-log-forwarding-enabled
-----
-
-[source,text]
-----
-NAME                                    STATUS   SEVERITY
-ocp4-cis-audit-log-forwarding-enabled   FAIL     medium
-----
-
-It is in the module 08 list of failed results, with severity `medium`.
-
-IMPORTANT: If the result shows `PASS` or does not exist, the waiver below still demonstrates the rollout, because the list in the Policy changes either way, but it waives nothing. To waive a real finding instead, pick another `FAIL` result from your module 08 list, read its rule name with the `compliance.openshift.io/rule` annotation command from that module, and put it in place of `audit-log-forwarding-enabled` in the command below.
-
-The command adds one line under `waivers:` and leaves your module 08 waiver as it is, whichever rule you chose there:
-
-[source,bash,subs="attributes+"]
-----
-git switch -c waive-audit-forwarding
-sed -i '/^      waivers:$/a\        audit-log-forwarding-enabled: "Lab cluster: no log store to forward audit logs to. LAB-2"' \
+git switch -c pipelines-severity
+sed -i '/^  pipelines:$/,/^    enabled:/ s/^    enabled: true$/&\n    default:\n      severity: high/' \
   values/environments/lab.yaml
 git diff
 ----
@@ -233,17 +207,22 @@ git diff
 [source,text]
 ----
 ...
-       waivers:
-+        audit-log-forwarding-enabled: "Lab cluster: no log store to forward audit logs to. LAB-2"
-         api-server-encryption-provider-cipher: "Lab cluster: etcd encryption is out of scope. LAB-1"
+ stack:
+   pipelines:
+     enabled: true
++    default:
++      severity: high
+   compliance:
+     enabled: true
+     config:
 ----
 
-The order of the keys does not matter: the Policy lists waived rules sorted by name. Commit and ship:
+Commit and ship:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
-git add -A && git commit -m "feat: waive audit-log-forwarding-enabled on the lab fleet"
-ship "feat: waive audit-log-forwarding-enabled on the lab fleet"
+git add -A && git commit -m "feat: rate OpenShift Pipelines policies high on the lab fleet"
+ship "feat: rate OpenShift Pipelines policies high on the lab fleet"
 ----
 
 [source,text]
@@ -251,55 +230,48 @@ ship "feat: waive audit-log-forwarding-enabled on the lab fleet"
 ...
 ok: no findings
 ...
-merged PR #...: feat: waive audit-log-forwarding-enabled on the lab fleet (...)
-----
-
-If you do not want to wait for Argo CD's poll:
-
-[source,bash,subs="attributes+"]
-----
-oc annotate applications.argoproj.io compliance-{hub} -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite
+merged PR #...: feat: rate OpenShift Pipelines policies high on the lab fleet (...)
 ----
 
 == See where it landed
 
-Once `compliance-{hub}` has synced, run the function again:
+`ship` already asked Argo CD to read the merge, so `pipelines-{hub}` syncs it. Then run the function again:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
-waivers
+severities
 ----
 
 [source,text,subs="attributes+"]
 ----
-{hub}: "api-server-encryption-provider-cipher" "audit-log-forwarding-enabled"
-aws-sno-1: "api-server-encryption-provider-cipher"
+{hub}: high high high
+hcp-1: medium medium medium
 ----
 
-The hub took the change, and `aws-sno-1` did not. Both Applications render the same file from the same repository. They differ only in the commit they read it at:
+The hub took the change, and `hcp-1` did not. Both Applications render the same file from the same repository. They differ only in the commit they read it at:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
-oc get applications.argoproj.io compliance-{hub} compliance-aws-sno-1 -n openshift-gitops \
+oc get applications.argoproj.io pipelines-{hub} pipelines-hcp-1 -n openshift-gitops \
   -o custom-columns=NAME:.metadata.name,REVISION:.spec.source.targetRevision,COMMIT:.status.sync.revision
 ----
 
 [source,text,subs="attributes+"]
 ----
-NAME                   REVISION   COMMIT
-compliance-{hub}    main       ...
-compliance-aws-sno-1   lab-1      ...
+NAME                 REVISION   COMMIT
+pipelines-{hub}   main       ...
+pipelines-hcp-1      lab-1      ...
 ----
 
-`COMMIT` is the SHA Argo CD resolved and synced. The hub's moves with every merge; `aws-sno-1`'s stays on the commit `lab-1` names.
+`COMMIT` is the SHA Argo CD resolved and synced. The hub's moves with every merge; `hcp-1`'s stays on the commit `lab-1` names.
 
 NOTE: A pin freezes what the cluster reads from the repository. It does not freeze two things. `version` and `channel` in a fleet file apply when the fleet file merges, whatever the pin, because fleet files are always read from `main`. And an operator with no pinned `versions` upgrades whenever its channel ships a new release. xref:07-operators.adoc[Add operators] shows how to pin one.
 
 == Promote
 
-The change has proved itself on the hub. Tag the new state of `main` and look at exactly what `aws-sno-1` would receive:
+The change has proved itself on the hub. Tag the new state of `main` and look at exactly what `hcp-1` would receive:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git tag lab-2
 git push origin lab-2
@@ -310,78 +282,88 @@ git diff lab-1 lab-2 -- stack lifecycle lib values values.yaml
 ----
 diff --git a/values/environments/lab.yaml b/values/environments/lab.yaml
 ...
-       waivers:
-+        audit-log-forwarding-enabled: "Lab cluster: no log store to forward audit logs to. LAB-2"
-         api-server-encryption-provider-cipher: "Lab cluster: etcd encryption is out of scope. LAB-1"
+   pipelines:
+     enabled: true
++    default:
++      severity: high
+   compliance:
+     enabled: true
+     config:
 ----
 
-Those five paths are what a pinned cluster reads at its revision, so this diff is everything the promotion delivers. `fleet/` is left out on purpose: fleet files are read from `main`, never at a tag. On GitHub you would not run this by hand: the Render Diff check comments on the promotion PR with the Policies `aws-sno-1` gains, loses or changes. `ship` checks the promotion too: when a fleet file's `revision` moves to another commit, the validator's POLICY053 renders that commit with the new fleet file and blocks the merge if the render fails or a safety rule fails.
+Those five paths are what a pinned cluster reads at its revision, so this diff is everything the promotion delivers. `fleet/` is left out on purpose: fleet files are read from `main`, never at a tag. On GitHub you would not run this by hand: the Render Diff check comments on the promotion PR with the Policies `hcp-1` gains, loses or changes. `ship` checks the promotion too: when a fleet file's `revision` moves to another commit, the validator's POLICY053 renders that commit with the new fleet file and blocks the merge if the render fails or a safety rule fails.
 
 Move the pin:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c promote-lab-2
-sed -i 's/^revision: lab-1$/revision: lab-2/' fleet/aws-sno-1.yaml
-git add -A && git commit -m "chore: promote aws-sno-1 to lab-2"
-ship "chore: promote aws-sno-1 to lab-2"
+sed -i 's/^revision: lab-1$/revision: lab-2/' fleet/hcp-1.yaml
+git add -A && git commit -m "chore: promote hcp-1 to lab-2"
+ship "chore: promote hcp-1 to lab-2"
 ----
 
-After the ApplicationSets pick it up (use the refresh loop from earlier if you do not want to wait), check:
+The ApplicationSets pick it up. Check:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
-waivers
+severities
 ----
 
 [source,text,subs="attributes+"]
 ----
-{hub}: "api-server-encryption-provider-cipher" "audit-log-forwarding-enabled"
-aws-sno-1: "api-server-encryption-provider-cipher" "audit-log-forwarding-enabled"
+{hub}: high high high
+hcp-1: high high high
 ----
 
-`aws-sno-1` now runs what the hub has run since the last section. The promotion was a reviewed, one-line PR, and `git log fleet/aws-sno-1.yaml` records when each cluster moved and who moved it.
+`hcp-1` now runs what the hub has run since the last section. The promotion was a reviewed, one-line PR, and `git log fleet/hcp-1.yaml` records when each cluster moved and who moved it.
 
-.See it in Governance
+.See it on the cluster's copy
 [%collapsible]
 ====
-The managed cluster's copy of the Policy reports what the waiver covers on that cluster. Print the `findings-waived` template's latest message:
+ACM copies each root Policy into the namespace of every managed cluster it applies to, named `<namespace>.<name>`, and the cluster's policy controllers evaluate that copy. Print the copy's severities and its compliance:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
-oc get policies.policy.open-cluster-management.io pstack.findings-compliance-aws-sno-1 -n aws-sno-1 \
-  -o jsonpath='{.status.details[?(@.templateMeta.name=="findings-waived")].history[0].message}{"\n"}'
+oc get policies.policy.open-cluster-management.io pstack.install-pipelines-hcp-1 -n hcp-1 \
+  -o jsonpath='{.spec.policy-templates[*].objectDefinition.spec.severity}{"\n"}{.status.compliant}{"\n"}'
 ----
 
-The message lists every result of each waived rule with its current status, in the form `N waived: <result>=<status>, ...`, as in module 08. The new rule's result appears once the template re-evaluates. A waiver needs no rescan.
+[source,text]
+----
+high high high
+Compliant
+----
+
+The copy carries the new severity, and the Policy stays `Compliant`: severity changes how ACM rates a violation, not what the cluster must have.
 ====
 
 == Roll back
 
 Rolling back a tag-pinned cluster is the same move in the other direction:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c rollback-lab-1
-sed -i 's/^revision: lab-2$/revision: lab-1/' fleet/aws-sno-1.yaml
-git add -A && git commit -m "revert: roll aws-sno-1 back to lab-1"
-ship "revert: roll aws-sno-1 back to lab-1"
+sed -i 's/^revision: lab-2$/revision: lab-1/' fleet/hcp-1.yaml
+git add -A && git commit -m "revert: roll hcp-1 back to lab-1"
+ship "revert: roll hcp-1 back to lab-1"
 ----
 
 Once the Applications show `lab-1` again:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
-waivers
+severities
 ----
 
 [source,text,subs="attributes+"]
 ----
-{hub}: "api-server-encryption-provider-cipher" "audit-log-forwarding-enabled"
-aws-sno-1: "api-server-encryption-provider-cipher"
+{hub}: high high high
+hcp-1: medium medium medium
 ----
 
-`aws-sno-1` is back where it was, and the hub keeps the change. How you roll back depends on the pin:
+`hcp-1` is back where it was, and the hub keeps the change. How you roll back depends on the pin:
 
 [cols="1,2,2"]
 |===
@@ -398,7 +380,7 @@ aws-sno-1: "api-server-encryption-provider-cipher"
 
 [WARNING]
 ====
-This rollback was complete because a waiver lives only inside the Policy. A rollback of a change that created or edited objects on the cluster can leave some behind:
+This rollback was complete because a severity lives only inside the Policy. A rollback of a change that created or edited objects on the cluster can leave some behind:
 
 * Templates default to `complianceType: musthave`, which only adds and patches. Fields and objects the newer revision added stay unless the template is `mustonlyhave` or sets `pruneObjectBehavior`.
 * A Policy that exists only in the newer revision is deleted, and what it created stays, under the same exception.
@@ -407,17 +389,17 @@ This rollback was complete because a waiver lives only inside the Policy. A roll
 
 == Follow main again
 
-The rest of the lab expects `aws-sno-1` to take every merge to `main`: xref:14-removal.adoc[Remove configuration safely] turns an element off for both clusters in one change. Put the pin back on the branch:
+The rest of the lab expects `hcp-1` to take every merge to `main`: xref:14-removal.adoc[Remove configuration safely] turns an element off for both clusters in one change. Put the pin back on the branch:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c follow-main
-sed -i 's/^revision: lab-1$/revision: main/' fleet/aws-sno-1.yaml
-git add -A && git commit -m "chore: return aws-sno-1 to main"
-ship "chore: return aws-sno-1 to main"
+sed -i 's/^revision: lab-1$/revision: main/' fleet/hcp-1.yaml
+git add -A && git commit -m "chore: return hcp-1 to main"
+ship "chore: return hcp-1 to main"
 ----
 
-Once the Applications show `main`, `waivers` prints both rules for both clusters: `main` already has the second waiver, so following `main` brings it back to `aws-sno-1`. Your fleet file is back to `revision: main`. The tags `lab-1` and `lab-2` stay in Gitea; nothing reads them now.
+Once the Applications show `main`, `severities` prints `high` for both clusters: `main` already has the change, so following `main` brings it back to `hcp-1`. Your fleet file is back to `revision: main`. The tags `lab-1` and `lab-2` stay in Gitea; nothing reads them now.
 
 [IMPORTANT]
 ====
@@ -434,16 +416,16 @@ A branch pin skips fleet review. A cluster on `revision: main` takes every merge
 |-
 |Two fixed points in the history of `main` that a cluster can read
 
-|`fleet/aws-sno-1.yaml`, four times
+|`fleet/hcp-1.yaml`, four times
 |1 each
 |Pinned, promoted, rolled back and released the cluster, each move a PR, each move in place with no Policy recreated
 
 |`values/environments/lab.yaml`
-|+1
-|A second waiver: on the hub at once, on `aws-sno-1` only when its pin moved
+|+2
+|Severity `high` for the Pipelines Policies: on the hub at once, on `hcp-1` only when its pin moved
 |===
 
-Five PRs, five changed lines, two tags. Staging, promotion and rollback each took a one-line fleet-file edit and a merge, the same mechanism you used to configure the clusters.
+Five PRs, six changed lines, two tags. Staging, promotion and rollback each took a one-line fleet-file edit and a merge, the same mechanism you used to configure the clusters.
 ****
 
 Read more: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/rollout.md[Rolling out changes,window=_blank] (dry runs, disabling and removing elements, pausing removals).

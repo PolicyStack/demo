@@ -1,0 +1,16 @@
+  virtualization:
+    enabled: true
+  metallb:
+    enabled: true
+    config:
+      ipAddressPools:
+        hcp:
+          addresses:
+            - $LB_RANGE
+      l2Advertisements:
+        hcp:
+          ipAddressPools:
+            - hcp
+    policies:
+      addressing:
+        enabled: true

@@ -1,6 +1,6 @@
 = Compliance as code
 
-In this module you turn on a CIS scan for every lab cluster, read what it finds, and accept one finding with a waiver that lives in Git. You change one file twice: 8 lines in total.
+In this module you turn on a CIS scan in the layer every lab cluster reads, turn it off again for `hcp-1` alone, read what the scan finds on the hub, and accept one finding with a waiver that lives in Git. Two pull requests, 12 lines in two files.
 
 == How the compliance element works
 
@@ -48,9 +48,9 @@ The element defaults to DISA STIG: three profiles, including node scans. The lab
 
 == Turn on the scan
 
-Every lab cluster reads `values/environments/lab.yaml`, so this is the one place to turn it on. Replace the file with this version, which keeps the pipelines lines from module 07 and adds the compliance block:
+Every lab cluster reads `values/environments/lab.yaml`, so this is where to turn it on. Replace the file with this version, which keeps the pipelines lines from module 07 and adds the compliance block:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 git switch -c compliance
@@ -66,12 +66,35 @@ Three settings, each for a reason:
 * `profiles` is a list, and a layer's list replaces the default whole. `[ocp4-cis]` drops the three STIG profiles.
 * `binding` names the ScanSettingBinding. Set it now, on first enable. Renaming it later writes a second binding and leaves the old one scanning.
 
+== Keep it off on hcp-1
+
+`hcp-1` reads `lab.yaml` too, and it should not run this element. It is a hosted cluster: its control plane runs as pods on the hub, and it has worker nodes only. link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/security_and_compliance/compliance-operator[Red Hat's procedure,window=_blank] for the Compliance Operator on hosted control planes is a Technology Preview, and it sets `PLATFORM=HyperShift` and a worker `nodeSelector` in the Subscription. The `compliance` element at {ps_start_version} sets neither, so the scan cannot run there, and the link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/elements/compliance.md[element's documentation,window=_blank] says to leave it off on hosted clusters.
+
+So the shared layer turns the element on for every cluster, and one file turns it off for one cluster. Write `hcp-1`'s own values file, in the same branch:
+
+[source,bash,role=execute,subs="attributes+"]
+----
+cat > values/clusters/hcp-1.yaml <<'EOF'
+include::example$08a/values/clusters/hcp-1.yaml[]
+EOF
+----
+
+.values/clusters/hcp-1.yaml
+[source,yaml,subs="attributes+"]
+----
+include::example$08a/values/clusters/hcp-1.yaml[]
+----
+
+This is the per-cluster override, the same mechanism as the hub's `values/clusters/{hub}.yaml`. Argo CD reads `values/clusters/<cluster>.yaml` for every cluster, after every layer the fleet file lists, without the fleet file naming it. A key set there wins over the same key in any shared layer. Only `enabled` changes for `hcp-1`; `lab.yaml` still applies everything else, Pipelines included.
+
+Both files go in one pull request so that no merge ever turns the scan on for `hcp-1`. The file could not have been written earlier: until module 07 copied `stack/compliance`, the validator rejected it with `POLICY035 stack.compliance names no element`.
+
 Commit and ship:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
-git add -A && git commit -m "feat: run a CIS scan on every lab cluster"
-ship "feat: run a CIS scan on every lab cluster"
+git add -A && git commit -m "feat: run a CIS scan on every lab cluster but hcp-1"
+ship "feat: run a CIS scan on every lab cluster but hcp-1"
 ----
 
 [source,text]
@@ -79,21 +102,16 @@ ship "feat: run a CIS scan on every lab cluster"
 ...
 ok: no findings
 ...
-merged PR #...: feat: run a CIS scan on every lab cluster (...)
+merged PR #...: feat: run a CIS scan on every lab cluster but hcp-1 (...)
 ----
 
-The `compliance-demo-hub` Application already exists from module 07, rendering nothing. Argo CD picks up the merge within a few minutes. If you do not want to wait, ask Argo CD to refresh the Application now (an Argo CD mechanism, not a PolicyStack one):
-
-[source,bash,subs="attributes+"]
-----
-oc annotate applications.argoproj.io compliance-demo-hub -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite
-----
+The `compliance-demo-hub` Application already exists from module 07, rendering nothing. `ship` already asked Argo CD to read the merge, so the Application picks it up.
 
 == Watch it install and scan
 
 List the Policies on the hub:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n pstack | grep -E 'NAME|compliance'
 ----
@@ -112,14 +130,14 @@ The states move in order:
 . `scan-compliance-demo-hub` turns Compliant once the ScanSettingBinding exists. The scan starts.
 . `findings-compliance-demo-hub` shows Pending until then. Then `findings-scan-state` reads NonCompliant with `compliancecheckresults not found` until the first scan finishes.
 
-The whole sequence takes several minutes: the operator installs, parses its profiles, then runs the scan. Once `install-compliance-demo-hub` is Compliant, follow the scan itself with:
+The operator installs, parses its profiles, then runs the scan. Once `install-compliance-demo-hub` is Compliant, follow the scan itself with:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get compliancescan -n openshift-compliance -w
 ----
 
-When `ocp4-cis` reaches phase `DONE`, press kbd:[Ctrl+C]. If `oc` answers `the server doesn't have a resource type "compliancescan"`, the operator has not finished installing: wait a minute and run it again.
+When `ocp4-cis` reaches phase `DONE`, press kbd:[Ctrl+C]. If `oc` answers `the server doesn't have a resource type "compliancescan"`, the operator has not finished installing: run it again until it answers.
 
 .While you wait: one rule, three names
 [%collapsible]
@@ -147,7 +165,7 @@ With node profiles, one rule produces one result per node role, for example `rhc
 
 Every Policy in `pstack` has a copy in the namespace of each cluster it targets. The hub is the managed cluster `local-cluster`, and its copy carries one status line per template. Print the template name, state and latest message:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io pstack.findings-compliance-demo-hub -n local-cluster \
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{"\t"}{.compliant}{"\t"}{.history[0].message}{"\n"}\{end}'
@@ -155,7 +173,7 @@ oc get policies.policy.open-cluster-management.io pstack.findings-compliance-dem
 
 Each severity template's message is the count, then the result names, in the form `3 findings: ocp4-cis-..., ocp4-cis-..., ocp4-cis-...`. A template with nothing to report says `No findings`. Your counts depend on the cluster.
 
-NOTE: `findings-scan-state` may show `failed to resolve the template ... one or more API resources are not installed on the API server`. ACM checked it before the Compliance Operator had registered its resource types. Nothing is wrong and there is nothing to fix. The template checks again every 10 minutes while it is NonCompliant, and the message then clears on its own. Wait up to 10 minutes and run the command again.
+NOTE: `findings-scan-state` may show `failed to resolve the template ... one or more API resources are not installed on the API server`. ACM checked it before the Compliance Operator had registered its resource types. Nothing is wrong and there is nothing to fix. The template checks again every 10 minutes while it is NonCompliant, and the message then clears on its own. Run the command again after the next check.
 
 The same view is in the console: open link:{openshift_console_url}[the OpenShift console,window=_blank], go to Governance as in module 05, and open `findings-compliance-demo-hub`.
 
@@ -163,7 +181,7 @@ NOTE: ACM caps a message at 4096 bytes and ends a longer one with `...[truncated
 
 List the failed results with their severity:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get ccr -n openshift-compliance -l compliance.openshift.io/check-status=FAIL -L compliance.openshift.io/check-severity
 ----
@@ -174,7 +192,7 @@ A waiver accepts a failed rule. The rule keeps being scanned and the raw `FAIL` 
 
 The lab waives `api-server-encryption-provider-cipher`: etcd encryption is not configured on a default cluster, and turning it on is out of scope for a lab. Check that it failed on your hub and read its rule name from the result:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get ccr -n openshift-compliance ocp4-cis-api-server-encryption-provider-cipher
 oc get ccr -n openshift-compliance ocp4-cis-api-server-encryption-provider-cipher \
@@ -186,11 +204,11 @@ oc get ccr -n openshift-compliance ocp4-cis-api-server-encryption-provider-ciphe
 api-server-encryption-provider-cipher
 ----
 
-IMPORTANT: Waive it only if the first command shows `FAIL`. If it shows `PASS`, or the result does not exist, pick any result from your FAIL list above, read its rule name with the second command, and use that rule name in the file below instead.
+IMPORTANT: Waive it only if the first command shows `FAIL`. If it shows `PASS`, or the result does not exist, pick any result from your FAIL list above, read its rule name with the second command, then copy the block below, change the rule name in it to yours, and run it.
 
 Add the waiver:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c waive-encryption
 cat > values/environments/lab.yaml <<'EOF'
@@ -210,26 +228,26 @@ The key is the rule name, and the value is the reason: who accepted it and why, 
 ====
 Prefix the waiver key with the scan name, which turns it into the result name, and run the validator without shipping:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 sed -i '/waivers:/{n;s/^        /&ocp4-cis-/}' values/environments/lab.yaml
 mise run validate
 ----
 
-The validator prints one error for each cluster that reads the layer, `aws-sno-1` and then `demo-hub`, with your rule's name if you waived a different one:
+The validator prints one error for each cluster that reads the layer, `demo-hub` and then `hcp-1`, with your rule's name if you waived a different one. `hcp-1` fails too: its own file turns the element off, but the element checks the waiver keys whether it is on or not.
 
 [source,text]
 ----
-error RENDER000 [compliance/aws-sno-1] Error: execution error at (compliance/templates/policy.yaml:1:4): stack.compliance.config.waivers.ocp4-cis-api-server-encryption-provider-cipher is a result name: use its compliance.openshift.io/rule annotation
-...
 error RENDER000 [compliance/demo-hub] Error: execution error at (compliance/templates/policy.yaml:1:4): stack.compliance.config.waivers.ocp4-cis-api-server-encryption-provider-cipher is a result name: use its compliance.openshift.io/rule annotation
+...
+error RENDER000 [compliance/hcp-1] Error: execution error at (compliance/templates/policy.yaml:1:4): stack.compliance.config.waivers.ocp4-cis-api-server-encryption-provider-cipher is a result name: use its compliance.openshift.io/rule annotation
 ...
 2 error(s), 0 warning(s)
 ----
 
 Put the rule name back before you continue:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 sed -i 's/^        ocp4-cis-/        /' values/environments/lab.yaml
 git diff
@@ -239,7 +257,7 @@ git diff
 
 Commit and ship:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git add -A && git commit -m "feat: waive api-server-encryption-provider-cipher on the lab fleet"
 ship "feat: waive api-server-encryption-provider-cipher on the lab fleet"
@@ -247,7 +265,7 @@ ship "feat: waive api-server-encryption-provider-cipher on the lab fleet"
 
 What Argo CD syncs is one line in each of four templates of `findings-compliance-demo-hub`: the list of waived rules. No rescan runs: the waiver takes effect at the next evaluation. After the sync, run the status command again:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io pstack.findings-compliance-demo-hub -n local-cluster \
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{"\t"}{.compliant}{"\t"}{.history[0].message}{"\n"}\{end}'
@@ -261,7 +279,7 @@ NOTE: `oc get compliancesuite -n openshift-compliance` still reports `NON-COMPLI
 
 Nobody clicked "accept risk" in a console. The waiver is a commit, so Git holds who added it, when, and why:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git log -p values/environments/lab.yaml
 ----
@@ -289,9 +307,11 @@ A few limits, so nothing surprises you later:
 * Waivers do not expire. If a waived rule passes and later fails again, nothing new is raised; only its entry in the `findings-waived` message changes. For MANUAL results, which the operator cannot check, the element has expiring reviews instead (`config.reviews`, reported by the `findings-manual` template, off by default); a review never clears a FAIL. See link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/elements/compliance.md#manual-checks[Manual checks,window=_blank].
 * To waive on some clusters only, put the waiver in their own layer, for example `values/clusters/<cluster>.yaml`.
 
-== The new cluster gets all of it
+== What hcp-1 gets
 
-`aws-sno-1` reads `values/environments/lab.yaml` too. When it joins the hub, it gets `install-compliance-aws-sno-1`, `scan-compliance-aws-sno-1` and `findings-compliance-aws-sno-1` with the same profile and the same waiver. You do not touch it. You check it in xref:10-new-cluster.adoc[Meet your new cluster].
+`hcp-1` reads `values/environments/lab.yaml` and then `values/clusters/hcp-1.yaml`. When it joins the hub, it gets an Application `compliance-hcp-1` that renders no Policy, because its own file turns the element off. The profile and the waiver in `lab.yaml` change nothing there. Every other element `lab.yaml` turns on, Pipelines today, still reaches it. You see it in xref:10-new-cluster.adoc[Meet your new cluster].
+
+A cluster added later that lists `lab.yaml` gets the scan and the waiver, unless it has its own file that turns the element off.
 
 [sidebar]
 .What you did
@@ -302,14 +322,18 @@ A few limits, so nothing surprises you later:
 
 |`values/environments/lab.yaml`
 |+6
-|The Compliance Operator installed on the hub, a CIS scan ran, and three Policies report the results in Governance. `aws-sno-1` gets the same on arrival.
+|The Compliance Operator installed on the hub, a CIS scan ran, and three Policies report the results in Governance.
+
+|`values/clusters/hcp-1.yaml`
+|4, new
+|The element stays off on `hcp-1`, a hosted cluster, while every other lab cluster runs it.
 
 |`values/environments/lab.yaml`
 |+2
-|One accepted finding, moved out of the findings count on every lab cluster, with the reason in Git.
+|One accepted finding, moved out of the findings count on every lab cluster that runs the scan, with the reason in Git.
 |===
 
-Two PRs, 8 lines, one file. No scan was started by hand, nothing was clicked to accept a risk, and the approval record is `git log`.
+Two PRs, 12 lines, two files. No scan was started by hand, nothing was clicked to accept a risk, and the approval record is `git log`.
 ****
 
 Read more: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/elements/compliance.md[Compliance element,window=_blank] (remediations, pinning the operator, benchmarks).

@@ -5,11 +5,11 @@ Your hub needs two things before PolicyStack can manage anything:
 . *Red Hat Advanced Cluster Management (ACM)*. ACM applies Policies to clusters and reports whether each cluster complies. Your lab cluster has OpenShift GitOps (Argo CD) already, installed by RHDP, but no ACM.
 . *PolicyStack's install pointer*. One command applies an ApplicationSet that points the hub's Argo CD at your repository, and Argo CD installs the rest of PolicyStack from Git.
 
-Both follow the "Install the operators" and "Install PolicyStack" steps of the link:{ps_docs}/start/install/#install-the-operators[installation guide,window=_blank]. RHDP installed GitOps for you, so the operators step takes the link:{ps_docs}/reference/install/#existing-hub[Existing hub,window=_blank] path, tab *Runs GitOps, not ACM*. The hub's two files the guide asks for are already on `main`: the launcher wrote `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml` in module 2 and you pushed them. Allow about 30 minutes, most of it waiting for ACM to start.
+Both follow the "Install the operators" and "Install PolicyStack" steps of the link:{ps_docs}/start/install/#install-the-operators[installation guide,window=_blank]. RHDP installed GitOps for you, so the operators step takes the link:{ps_docs}/reference/install/#existing-hub[Existing hub,window=_blank] path, tab *Runs GitOps, not ACM*. The hub's two files the guide asks for are already on `main`: the launcher wrote `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml` in module 2 and you pushed them.
 
 Run everything from your repository:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 ----
@@ -28,7 +28,7 @@ An operator installed from OperatorHub is defined by three objects, which the Op
 
 List the ACM and GitOps Subscriptions in the cluster, then the OperatorGroup in GitOps' namespace:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get subscriptions.operators.coreos.com -A \
   -o custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name,PACKAGE:.spec.name,CHANNEL:.spec.channel,CATALOG:.spec.source \
@@ -92,7 +92,7 @@ Both go inside the `stack:` and `gitops:` maps the launcher wrote. Helm keeps on
 
 Create a branch and edit the file:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c hub-operators
 cat > values/clusters/{hub}.yaml <<'EOF'
@@ -117,7 +117,7 @@ Seven lines added, none changed: the three `acm` lines before the launcher's com
 
 Commit and ship it: branch, edit, commit, `ship`, the same four steps you will use for every change in this lab:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git add -A && git commit -m "feat: add operator settings for {hub}"
 ship "feat: add operator settings for {hub}"
@@ -139,16 +139,16 @@ ok: no findings
 merged PR #1: feat: add operator settings for demo-hub (...)
 ----
 
-`mise run validate` takes a few seconds. It first runs each element's test cases, `stack/<element>/tests.yaml`; of your four elements, only `upgrade` has any. Then it renders every element for `{hub}`, with both of the hub's files, and checks the result. `validated=0` means the render produced no Policies to check: every element is still off.
+`mise run validate` first runs each element's test cases, `stack/<element>/tests.yaml`; of your four elements, only `upgrade` has any. Then it renders every element for `{hub}`, with both of the hub's files, and checks the result. `validated=0` means the render produced no Policies to check: every element is still off.
 
 The operators chart reads this file from your clone in the next step. Once the bootstrap command has run, every Application of the hub reads it too, so the settings you install the operators with are the ones PolicyStack enforces after the handover in module 12.
 
 [#_run_the_operators_chart]
 === Run the operators chart
 
-`helm template` renders the chart and `oc apply` creates what it rendered. This leaves no Helm release behind, so after handover only the elements own these objects.
+`helm template` renders the chart and `oc apply` creates what it rendered. This leaves no Helm release behind, so after handover only the elements own these objects. On the ACM-only path, run the loop under _If a row other than OperatorGroup differs_ instead.
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 until helm template install/operators -f stack/acm/values.yaml -f stack/gitops/values.yaml \
       -f values/clusters/{hub}.yaml | oc apply -f - && oc get argocd/openshift-gitops -n openshift-gitops; do sleep 30; done
@@ -156,7 +156,7 @@ until helm template install/operators -f stack/acm/values.yaml -f stack/gitops/v
 
 The chart renders seven objects: the two Namespaces, the two OperatorGroups (RHDP's name for GitOps), the two Subscriptions (ACM on channel `release-2.17`, GitOps on `latest`, both with automatic approval) and a `MultiClusterHub` with `availabilityConfig: Basic`. `oc apply` updates RHDP's GitOps objects in place and creates the ACM ones.
 
-The first passes fail with `no matches for kind "MultiClusterHub"`: the MultiClusterHub is ACM's own resource type, and it exists only once the ACM operator has installed. The loop retries every 30 seconds and ends after the pass that creates the MultiClusterHub, usually within a few minutes.
+The first passes fail with `no matches for kind "MultiClusterHub"`: the MultiClusterHub is ACM's own resource type, and it exists only once the ACM operator has installed. The loop retries every 30 seconds and ends after the pass that creates the MultiClusterHub.
 
 NOTE: `oc` may warn that an object is missing the `kubectl.kubernetes.io/last-applied-configuration` annotation. That is expected for objects RHDP created without `oc apply`, and `oc` adds the annotation itself.
 
@@ -165,7 +165,7 @@ NOTE: `oc` may warn that an object is missing the `kubectl.kubernetes.io/last-ap
 ====
 Stop it with Ctrl+C and read the `oc` error. The usual cause is a catalog that doesn't offer the package:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get packagemanifest advanced-cluster-management openshift-gitops-operator -n openshift-marketplace
 ----
@@ -175,16 +175,16 @@ oc get packagemanifest advanced-cluster-management openshift-gitops-operator -n 
 
 Check that GitOps still has one OperatorGroup and a healthy operator:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get operatorgroups,csv -n openshift-gitops-operator
 ----
 
 Expect one OperatorGroup, `openshift-gitops-operator-og`, and the GitOps CSV in phase `Succeeded`.
 
-Now wait for ACM. The MultiClusterHub takes about 10 minutes:
+Now wait for ACM to start:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc wait mch/multiclusterhub -n open-cluster-management --for=jsonpath='{.status.phase}'=Running --timeout=20m
 oc wait argocd/openshift-gitops -n openshift-gitops --for=jsonpath='{.status.phase}'=Available --timeout=10m
@@ -233,7 +233,7 @@ More: link:{ps_docs}/concepts/overview/[How PolicyStack works,window=_blank].
 
 Your `fleet` repository is private, so Argo CD needs credentials to read it. Give it a Gitea token that can only read repositories. Your password stays on the workstation.
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 TOKEN=$(curl -fsS -u "{gitea_user}:$GITEA_PASSWORD" -H 'Content-Type: application/json' \
   -d '{"name": "argocd", "scopes": ["read:repository"]}' \
@@ -246,11 +246,11 @@ echo "${#TOKEN}"
 40
 ----
 
-IMPORTANT: If it prints `0`, Gitea created no token. The usual cause is a rerun: Gitea refuses a second token with the same name. Change `argocd` to another name and run the block again before you create the Secret. A Secret with an empty password shows up only after the bootstrap command: ApplicationSet `policystack-install` reports that authentication is required, and Application `policystack` never appears.
+IMPORTANT: If it prints `0`, Gitea created no token. The usual cause is a rerun: Gitea refuses a second token with the same name. Copy the block, change `argocd` to another name, and run it again before you create the Secret. A Secret with an empty password shows up only after the bootstrap command: ApplicationSet `policystack-install` reports that authentication is required, and Application `policystack` never appears.
 
 Store it in an Argo CD repository Secret. The label tells Argo CD what the Secret is, and `url` must equal the `gitRepo` you pass to the bootstrap command, exactly:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc apply -f - <<EOF
 apiVersion: v1
@@ -279,7 +279,7 @@ The token lives only in this Secret, never in Git. On GitHub you would use a fin
 
 `fleet/hubs/{hub}.yaml` has been on `main` since module 2, and the bootstrap command reads it from there. The command also creates an Application named `policystack`, so none may exist yet. The lab's own Application is `policystack-lab`, a different name:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io policystack -n openshift-gitops
 ----
@@ -291,7 +291,7 @@ Error from server (NotFound): applications.argoproj.io "policystack" not found
 
 Now run the bootstrap command, two lines. `hubName` is the name you gave the launcher in module 2:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc delete applicationset policystack-install -n openshift-gitops --cascade=foreground --ignore-not-found
 helm template policystack ./install --show-only templates/install.yaml \
@@ -310,7 +310,7 @@ What each line does:
 
 From then on, changes to `install/` reach the hub from Git, not from your workstation. To read the two values back:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io policystack -n openshift-gitops -o jsonpath='{.spec.source.helm.valuesObject}{"\n"}'
 ----
@@ -319,7 +319,7 @@ If Application `policystack` does not appear, see xref:troubleshooting.adoc[Trou
 
 === Verify
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io policystack -n openshift-gitops
 oc get applicationsets -n openshift-gitops
@@ -343,16 +343,16 @@ NAME            HUB ACCEPTED   ...   AVAILABLE
 local-cluster   true           ...   True
 ----
 
-* Application `policystack` is Synced and Healthy. Its first sync can retry once or twice while the new ClusterRole takes effect; if it is not Synced yet, run the command again after a minute.
+* Application `policystack` is Synced and Healthy. Its first sync can retry once or twice while the new ClusterRole takes effect; if it is not Synced yet, run the command again.
 * Three ApplicationSets: the pointer you applied, and the two that Application `policystack` created.
-* One cluster Secret, for `local-cluster`. ACM creates it shortly after Application `policystack` syncs; if the command returns nothing, wait a minute and run it again. The ApplicationSets read these Secrets as their list of clusters.
+* One cluster Secret, for `local-cluster`. ACM creates it shortly after Application `policystack` syncs; if the command returns nothing, run it again. The ApplicationSets read these Secrets as their list of clusters.
 * The hub manages itself: `local-cluster` is accepted and available.
 
-The `policystack` ApplicationSet already has a fleet file to read, the hub's. Within about 6 minutes of the bootstrap it creates `{hub}`'s Applications. xref:04-enroll.adoc[Module 4] looks at them.
+The `policystack` ApplicationSet already has a fleet file to read, the hub's. It creates `{hub}`'s Applications once Argo CD reads `main`. xref:04-enroll.adoc[Module 4] looks at them.
 
 === What Application `policystack` created
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io policystack -n openshift-gitops \
   -o jsonpath='{range .status.resources[*]}{.kind}{" "}{.name}{"\n"}\{end}' | wc -l

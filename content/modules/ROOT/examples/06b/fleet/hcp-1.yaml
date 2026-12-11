@@ -1,0 +1,7 @@
+revision: main
+hub: demo-hub
+version: $VERSION
+channel: stable-${VERSION%.*}
+valueFiles:
+  - environments/lab.yaml
+  - platforms/kubevirt.yaml

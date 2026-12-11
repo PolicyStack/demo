@@ -24,6 +24,9 @@ asciidoc:
     # The docs site is versioned per minor; unversioned paths do not resolve.
     ps_docs: https://policystk.io/2.1
     hub: demo-hub
+    # The addresses MetalLB hands to hosted API servers: unused addresses on the hub's node network,
+    # 10.10.10.0/24 on RHDP's OpenShift Virtualization infrastructure.
+    lb_range: 10.10.10.200-10.10.10.210
     gitea_user: lab-user
     gitea_url: 'https://gitea-gitea.{openshift_cluster_ingress_domain}'
     # The workstation and Argo CD both run in the cluster, so Git uses Gitea's Service: no

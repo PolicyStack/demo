@@ -2,7 +2,7 @@
 
 Find what you see in the headings below. Each entry says what it means and what to do. Run every command in the Workstation tab, from `~/fleet` unless the entry says otherwise, logged in with `oc`.
 
-Most waits in this lab are normal. Argo CD reads Git on a timer, ACM evaluates Policies on a timer, and a cluster build takes most of an hour. Check the entries under <<waiting>> before you change anything.
+Most waits in this lab are normal. Argo CD reads Git on a timer, ACM evaluates Policies on a timer, and `hcp-1` builds in several steps. Check the entries under <<waiting>> before you change anything.
 
 == The workstation
 
@@ -14,7 +14,7 @@ If the workstation pod itself restarted, tmux starts a new session. Commands tha
 
 If the restart interrupted `ship`, check where it stopped before you run it again:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 git status
@@ -32,7 +32,7 @@ error: You must be logged in to the server (Unauthorized)
 
 Your login session expired. Log in again; nothing else needs to be redone:
 
-[source,bash]
+[source,bash,role=execute]
 ----
 oc login -u "$OPENSHIFT_ADMIN_USER" -p "$OPENSHIFT_ADMIN_PASSWORD" "$OPENSHIFT_API_URL"
 ----
@@ -42,7 +42,7 @@ If you logged in with a token in xref:01-workstation.adoc[Your workstation], rep
 [[validator-404]]
 === `mise install` fails with a 404 for `policystack-validator`
 
-The validator is a binary attached to the GitHub release of the PolicyStack version your `mise.toml` pins, and `mise install` downloads it from there. A release attaches its validator binaries a few minutes after its tag appears, so a release that is only minutes old answers 404. Wait a few minutes and run `mise install` again. A 404 that lasts more than an hour means the upload failed: tell your lab administrator.
+The validator is a binary attached to the GitHub release of the PolicyStack version your `mise.toml` pins, and `mise install` downloads it from there. A release attaches its validator binaries after its tag appears, so a release that was just tagged answers 404 until they are uploaded. Wait, then run `mise install` again. If it keeps answering 404, the upload failed: tell your lab administrator.
 
 `mise run` installs a missing pinned tool before it runs a task, so the same 404 can appear inside `mise run validate`, `ship` or `mise run update` the first time a branch pins a validator you do not have yet, as after an update in xref:13-update.adoc[Keep PolicyStack current]. The fix is the same: wait, then run `mise run validate` again, or `ship` with the same title.
 
@@ -108,14 +108,14 @@ Username for 'http://gitea.gitea.svc:3000':
 
 Press Ctrl-C. Git did not find a working password in `~/.git-credentials`. The usual cause is that `GITEA_PASSWORD` was written to `~/.bashrc` before `oc login`, so it is empty. Check it:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 grep '^export GITEA_PASSWORD=' ~/.bashrc
 ----
 
 If it shows `export GITEA_PASSWORD=''`, read the password again from the Gitea resource and rewrite both places that hold it:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 sed -i '/^export GITEA_PASSWORD=/d' ~/.bashrc
 echo "export GITEA_PASSWORD='$(oc get gitea gitea -n gitea -o jsonpath='{.status.userPassword}')'" >> ~/.bashrc
@@ -166,34 +166,31 @@ If Gitea cannot merge it because `main` changed underneath, close the pull reque
 
 A merge reaches the clusters in three hops, each on its own timer:
 
-[cols="1,2,2"]
+[cols="1,2"]
 |===
-|Hop |Normal delay |How to check
+|Hop |How to check
 
-|ApplicationSet reads fleet files on `main`
-|Up to about 6 minutes. Only matters when a fleet file was added, removed or changed.
+|ApplicationSet reads fleet files on `main`. Only matters when a fleet file was added, removed or changed.
 |`oc get applications.argoproj.io -n openshift-gitops`: the `<element>-<cluster>` or `lifecycle-<cluster>` Application exists.
 
 |Application reads `stack/` and `values/` at the fleet file's `revision`
-|Up to about 3 minutes for a branch such as `main`.
 |The Application's synced commit, below, matches `git rev-parse HEAD`.
 
 |ACM copies the Policy to the cluster and evaluates it
-|Shortly after the Application syncs.
-|`oc get policies.policy.open-cluster-management.io -n local-cluster` (or `-n aws-sno-1`) lists it with a compliance state.
+|`oc get policies.policy.open-cluster-management.io -n local-cluster` (or `-n hcp-1`) lists it with a compliance state.
 |===
 
 Compare what Argo CD rendered with what you merged:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git rev-parse HEAD
 oc get applications.argoproj.io acm-{hub} -n openshift-gitops -o jsonpath='{.status.sync.revision}{"\n"}'
 ----
 
-If you do not want to wait, Argo CD has its own refresh mechanism; it is not a PolicyStack feature and changes nothing else. Ask the ApplicationSets to re-read the fleet files now (`policystack` creates the element Applications, `policystack-lifecycle` the `lifecycle-<cluster>` ones):
+`ship` ends with Argo CD's own refresh annotations on every ApplicationSet and Application; they are not a PolicyStack feature and change nothing else. Running them yourself helps only when that refresh did not cover the change: the change reached `main` without `ship`, the refresh failed (`ship` ignores a failure, for example when your `oc` login has expired), or a cluster joined after your last `ship`, as `hcp-1` does when ACM imports it. Ask the ApplicationSets to re-read the fleet files and their cluster list now (`policystack` creates the element Applications, `policystack-lifecycle` the `lifecycle-<cluster>` ones):
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
 oc annotate applicationset policystack-lifecycle -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
@@ -206,19 +203,19 @@ Ask one Application to re-read its revision now:
 oc annotate applications.argoproj.io <element>-<cluster> -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite
 ----
 
-NOTE: A cluster whose fleet file pins `revision` to a tag, as `aws-sno-1` does in xref:11-change-control.adoc[Roll out a change safely], does not take changes merged to `main` until you move the pin. This is what the pin is for.
+NOTE: A cluster whose fleet file pins `revision` to a tag, as `hcp-1` does in xref:11-change-control.adoc[Roll out a change safely], does not take changes merged to `main` until you move the pin. This is what the pin is for.
 
 === The ApplicationSet reports an error
 
 If an Application never appears, read the ApplicationSet's error:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applicationset policystack -n openshift-gitops \
   -o jsonpath='{.status.conditions[?(@.type=="ErrorOccurred")].message}{"\n"}'
 ----
 
-Use `policystack-lifecycle` in place of `policystack` for a missing `lifecycle-aws-sno-1`.
+Use `policystack-lifecycle` in place of `policystack` for a missing `lifecycle-hcp-1`.
 
 Right after the bootstrap in module 3, read `policystack-install` first. Until the pointer can read your repository, Application `policystack` and the ApplicationSet `policystack` do not exist, and the command above answers `NotFound`. See <<no-policystack-app>>.
 
@@ -242,7 +239,7 @@ Run these from `~/fleet`. Inside the repository, mise puts the Helm version your
 
 Every fix below ends with the two bootstrap lines from xref:03-install.adoc[Install ACM and PolicyStack]. Rerunning them is safe: the first line deletes the old pointer and Application `policystack` and waits until both are gone, and Argo CD never deletes an `install/` object, so nothing else is removed. The second line applies the pointer again:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc delete applicationset policystack-install -n openshift-gitops --cascade=foreground --ignore-not-found
 helm template policystack ./install --show-only templates/install.yaml \
@@ -254,7 +251,7 @@ helm template policystack ./install --show-only templates/install.yaml \
 
 The pointer, ApplicationSet `policystack-install`, creates Application `policystack` once it has read `fleet/hubs/{hub}.yaml` from `main`. Read its error:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applicationset policystack-install -n openshift-gitops \
   -o jsonpath='{.status.conditions[?(@.type=="ErrorOccurred")].message}{"\n"}'
@@ -273,9 +270,9 @@ oc get applicationset policystack-install -n openshift-gitops \
 
 === Application `policystack` does not sync
 
-The first sync can retry once or twice while the new ClusterRole takes effect. If `oc get applications.argoproj.io policystack -n openshift-gitops` still does not show `Synced` and `Healthy` after a few minutes, read its conditions and the last sync's message:
+The first sync can retry once or twice while the new ClusterRole takes effect. If `oc get applications.argoproj.io policystack -n openshift-gitops` still does not show `Synced` and `Healthy`, read its conditions and the last sync's message:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io policystack -n openshift-gitops \
   -o jsonpath='{range .status.conditions[*]}{.type}: {.message}{"\n"}\{end}{.status.operationState.message}{"\n"}'
@@ -286,7 +283,7 @@ oc get applications.argoproj.io policystack -n openshift-gitops \
 |What you see |What to do
 
 |It names `GitOpsCluster`, `Placement` or `ManagedClusterSetBinding`
-|ACM was not running yet, so its resource types did not exist. A failed sync retries five times, about 3 minutes in all, then waits for the next commit. Wait for the MultiClusterHub, then rerun both bootstrap lines:
+|ACM was not running yet, so its resource types did not exist. A failed sync retries five times, then waits for the next commit. Wait for the MultiClusterHub, then rerun both bootstrap lines:
 `oc wait mch/multiclusterhub -n open-cluster-management --for=jsonpath='{.status.phase}'=Running --timeout=20m`
 
 |`not permitted in project default`, or `forbidden`
@@ -305,7 +302,7 @@ A wrong `hubName` creates no Application `policystack` at all, because the point
 
 The lab's own Argo CD Application, `policystack-lab`, deploys Gitea and the workstation. It is not part of PolicyStack. The Gitea resource can only be created once OLM has registered the Gitea operator, so the first syncs fail and Argo CD retries with growing pauses of up to 5 minutes. Check it:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io policystack-lab -n openshift-gitops
 oc get gitea gitea -n gitea -o jsonpath='{.status.userPassword}{"\n"}'
@@ -313,71 +310,305 @@ oc get gitea gitea -n gitea -o jsonpath='{.status.userPassword}{"\n"}'
 
 When the Application is `Synced` and `Healthy`, the second command prints the password. If the Application is not synced and you do not want to wait for the next retry, start a sync now:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc patch applications.argoproj.io policystack-lab -n openshift-gitops --type merge -p '{"operation":{"sync":{}}}'
 ----
 
-Give Gitea a few minutes after the sync to start its database and create `{gitea_user}`. If the password is still empty after that, ask your lab administrator.
+After the sync, Gitea still has to start its database and create `{gitea_user}`, so run the second command again until it prints the password. If it stays empty, ask your lab administrator.
 
-== Building `aws-sno-1`
+[[hub-prep]]
+== Preparing the hub for `hcp-1`
+
+`hcp-1` runs entirely on the hub: its control plane as pods in namespace `clusters-hcp-1`, its two workers as OpenShift Virtualization VMs in the same namespace. Three things on the hub must work before the build can finish: OpenShift Virtualization, MetalLB, and HyperShift. The first two come from the hub-preparation PR in xref:06-build-a-cluster.adoc[Build a cluster]; HyperShift is on by default in ACM. The wildcard-route patch from the same module matters only at the end of the build: see <<wildcard-routes>>.
+
+=== HyperConverged is not `Available`
+
+`oc wait hyperconverged ...` in module 6 timed out. The hub-preparation PR adds five Policies: `install-virtualization-{hub}` installs the operator and `config-virtualization-{hub}` creates the HyperConverged; the three MetalLB ones are covered in <<lb-pending>>. List them:
+
+[source,bash,role=execute,subs="attributes+"]
+----
+oc get policies.policy.open-cluster-management.io -n pstack | grep -E 'virtualization|metallb'
+----
+
+No rows means the PR has not reached the hub yet: see <<waiting>>. A NonCompliant `install-virtualization-{hub}` usually means the operator is still installing; check its CSV:
+
+[source,bash,role=execute]
+----
+oc get csv -n openshift-cnv
+----
+
+Once the CSV shows `Succeeded` and `config-virtualization-{hub}` is Compliant, the HyperConverged exists. Read its conditions:
+
+[source,bash,role=execute]
+----
+oc get hyperconverged kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{range .status.conditions[*]}{.type}={.status}: {.message}{"\n"}{end}'
+----
+
+`Progressing=True` is normal while the operator rolls out its components. A `Degraded=True` message names the component that fails. If it does not reach `Available` and the `Degraded=True` message does not change between checks, tell your lab administrator.
+
+[[hypershift-addon]]
+=== The hypershift-addon is not available
+
+ACM runs HyperShift on the hub through the `hypershift-addon` add-on, which is on by default. `present-cluster-hcp-1` cannot create a HostedCluster without it: its message says the `HostedCluster` kind is not known. Check the add-on and the HyperShift operator:
+
+[source,bash,role=execute]
+----
+oc get managedclusteraddon hypershift-addon -n local-cluster
+oc get deployment -n hypershift
+----
+
+The add-on must show `AVAILABLE` `True`, and deployment `operator` must be ready. If the add-on does not exist, or the `hypershift` namespace is empty, read whether the `hypershift` component of the multicluster engine is on:
+
+[source,bash,role=execute]
+----
+oc get mce multiclusterengine -o jsonpath='{.spec.overrides.components[?(@.name=="hypershift")]}{"\n"}'
+----
+
+`"enabled":false` means someone turned hosted control planes off on this hub. That is a lab environment problem: tell your lab administrator.
+
+[[build]]
+== Building `hcp-1`
 
 === NonCompliant and Degraded during the build
 
-For most of an hour after you ship the fleet file, `present-lifecycle-aws-sno-1` is NonCompliant and Argo CD shows `lifecycle-aws-sno-1` Degraded. Both are normal. The last step, `present-ready-aws-sno-1`, reports `Waiting for Hive to install the cluster` until Hive finishes.
+From the moment you ship the fleet file until the build finishes, `present-lifecycle-hcp-1` is NonCompliant and Argo CD shows `lifecycle-hcp-1` Degraded. Both are normal. The last step, `present-ready-hcp-1`, reports `Waiting for the control plane and every NodePool to reach version` until the hosted cluster is fully up.
 
 Read each step's latest message. The first step that is not Compliant is where the build is:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute]
 ----
-oc get policies.policy.open-cluster-management.io -n local-cluster pstack.present-lifecycle-aws-sno-1 \
-  -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}\{end}'
-----
-
-A step stuck on a template error in `present-credentials-aws-sno-1` means the Secret `aws` in `hive-credentials` is missing. Create it as in xref:06-build-a-cluster.adoc[Build a cluster].
-
-=== The build failed: `ProvisionStopped`
-
-Check whether Hive has given up:
-
-[source,bash,subs="attributes+"]
-----
-oc get clusterdeployment aws-sno-1 -n aws-sno-1 -o jsonpath='{.status.conditions[?(@.type=="ProvisionStopped")]}{"\n"}'
-oc logs -n aws-sno-1 -l hive.openshift.io/install=true -c installer --tail=50
+oc get policies.policy.open-cluster-management.io -n local-cluster pstack.present-lifecycle-hcp-1 \
+  -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}{end}'
 ----
 
-A condition with `"status":"True"` means the install failed. PolicyStack builds with Hive's `installAttemptsLimit: 1`, so Hive does not retry, and a fix to the fleet file never reaches this ClusterDeployment. The usual causes in this lab, all of which the validator cannot see:
+[cols="1,3"]
+|===
+|Step that is stuck |Cause and fix
 
-* `baseDomain` has a leading dot, or is not your AWS order's `sandboxNNNN.opentlc.com`.
-* The AWS keys in the Secret `aws` are wrong.
-* The AWS account ran out of a quota. The installer log names it.
+|`present-guard-hcp-1`
+|The message ends in `not built by lifecycle (no lifecycle.policystk.io/hub annotation); refusing to build it`. A HostedCluster `clusters/hcp-1` or a ManagedCluster `hcp-1` exists that PolicyStack did not create, for example one made in the console. PolicyStack never takes over a cluster it did not build. Delete that object; the build starts on the next evaluation.
 
-Recover by destroying the failed cluster and building it again under the same name:
+|`present-credentials-hcp-1`
+|A template error that names `kubevirt-secret`: the Secret is missing, or lacks the key `pullSecret` or `ssh-publickey`. Create it in namespace `open-cluster-management` as in xref:06-build-a-cluster.adoc[Build a cluster].
 
-. Add `state: absent` under `hub: {hub}` in `fleet/aws-sno-1.yaml`, change nothing else, and ship, exactly as in xref:15-destroy.adoc[Destroy the cluster]. Keep `install` and `valueFiles`: the destroy finds the cluster's objects through them.
-. Wait for the destroy to finish:
+|`present-cluster-hcp-1`
+|The message says kind `HostedCluster` is not known: HyperShift is not running, see <<hypershift-addon>>. An API denial means a value that is fixed at create changed after the HostedCluster existed, such as `controllerAvailabilityPolicy`: revert the change and ship.
+
+|`present-ready-hcp-1`
+|Normal while the cluster builds. If the HostedCluster's conditions do not change between checks, follow the entries below in order.
+|===
+
+HyperShift has no failed state. It retries until the cause is gone, so for every problem below, fixing the cause is enough: the build carries on by itself, and you never destroy and rebuild.
+
+=== The HostedCluster is not `Available`
+
+Watch the HostedCluster and its NodePool, and the pods of the control plane:
+
+[source,bash,role=execute]
+----
+oc get hostedcluster,nodepool -n clusters
+oc get pods -n clusters-hcp-1
+----
+
+The HostedCluster's `AVAILABLE` turns `True` once the control plane is up, before the workers join. If it stays `False`, read its conditions and the NodePool's. The `message` of the first condition that reports a problem names what the build is waiting for:
+
+[source,bash,role=execute]
+----
+oc get hostedcluster hcp-1 -n clusters \
+  -o jsonpath='{range .status.conditions[*]}{.type}={.status}: {.message}{"\n"}{end}'
+oc get nodepool hcp-1-workers -n clusters \
+  -o jsonpath='{range .status.conditions[*]}{.type}={.status}: {.message}{"\n"}{end}'
+----
+
+Control-plane pods stuck `Pending` usually wait for storage. etcd and the worker VMs' disks use the hub's default StorageClass:
+
+[source,bash,role=execute]
+----
+oc get pvc -n clusters-hcp-1
+oc get storageclass
+----
+
+A `Pending` PVC with no StorageClass marked `(default)` is a lab environment problem: tell your lab administrator. Other pending pods: see <<vms-pending>>.
+
+[[lb-pending]]
+=== The hosted API server has no address
+
+The hosted cluster's API server is a `LoadBalancer` Service on the hub, and MetalLB gives it an address from the pool you set in `values/clusters/{hub}.yaml`. Without the address the build cannot finish, and ACM cannot import the cluster. List the LoadBalancer Services and their addresses:
+
+[source,bash,role=execute]
+----
+oc get svc -n clusters-hcp-1 \
+  -o jsonpath='{range .items[?(@.spec.type=="LoadBalancer")]}{.metadata.name}{" "}{.status.loadBalancer.ingress[0].ip}{"\n"}{end}'
+----
+
+A name with no address after it is still `<pending>`. Check, in order:
+
+. The MetalLB Policies are Compliant. `addressing-metallb-{hub}` creates the address pool and runs only after `config-metallb-{hub}`:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
-oc get policies.policy.open-cluster-management.io -n pstack absent-lifecycle-aws-sno-1 -w
+oc get policies.policy.open-cluster-management.io -n pstack install-metallb-{hub} config-metallb-{hub} addressing-metallb-{hub}
 ----
-. Fix the cause. For `baseDomain`, edit the fleet file. For the AWS keys, delete the Secret (`oc delete secret aws -n hive-credentials`) and create it again as in xref:06-build-a-cluster.adoc[Build a cluster].
-. Remove the `state: absent` line, commit the fix with it, and ship. The build starts fresh.
+. The pool exists and holds the range you set:
++
+[source,bash,role=execute]
+----
+oc get ipaddresspool hcp -n metallb-system -o jsonpath='{.spec.addresses}{"\n"}'
+----
++
+No `addressing-metallb-{hub}` Policy in the first check, and NotFound here, means `policies.addressing.enabled: true` is missing from the fragment. Compare `values/clusters/{hub}.yaml` with the fragment in xref:06-build-a-cluster.adoc[Build a cluster].
+. MetalLB's own reason, in the Service's events:
++
+[source,bash]
+----
+oc describe svc -n clusters-hcp-1 <name from the list above>
+----
 
-For a short while after the rebuild merges, `present-credentials-aws-sno-1` can report `because it is being terminated`: Namespace `aws-sno-1` from the destroy is still going away. It clears on its own once `oc get ns aws-sno-1` returns NotFound.
+Fix the range in `values/clusters/{hub}.yaml` and ship it like any other change. The Service gets its address once the new pool is applied; the build carries on by itself.
 
-If the AWS keys were wrong, the destroy itself can stall at the `destroyed` step, because Hive needs working keys to clean up AWS. The destroy no longer copies the credential, so put the right keys straight into the copy in the cluster's namespace:
+[[vms-pending]]
+=== The worker VMs do not start
 
-[source,bash,subs="attributes+"]
+The NodePool's two workers are VirtualMachines in `clusters-hcp-1`, each with 2 vCPUs, 8 GiB of memory and a 32 GiB disk. Check them:
+
+[source,bash,role=execute]
 ----
-read -rp 'AWS access key ID: ' AWS_KEY; read -rsp 'AWS secret access key: ' AWS_SECRET; echo
-oc set data secret/aws-sno-1-creds -n aws-sno-1 aws_access_key_id="$AWS_KEY" aws_secret_access_key="$AWS_SECRET"
+oc get vm,vmi -n clusters-hcp-1
 ----
+
+`ErrorUnschedulable`, or a VMI that stays `Scheduling`, means the hub has no room for the VM. Read why, and how full the hub is:
+
+[source,bash]
+----
+oc describe vmi -n clusters-hcp-1 <name from the list above>
+oc adm top nodes
+oc get nodes -l kubevirt.io/schedulable=true
+----
+
+The `describe` output names the missing resource, usually memory: a VM asks for its whole 8 GiB up front. The last command lists the nodes that can run VMs. If it prints nothing, the hub's nodes cannot run VMs at all. Either way the lab order is too small or of the wrong kind; tell your lab administrator.
+
+A VM that is `Running` but whose node never appears in the NodePool's `CURRENT NODES` cannot reach the hosted API server to join, and that server listens on the MetalLB address. Check <<lb-pending>> first.
+
+[[wildcard-routes]]
+=== `present-ready-hcp-1` keeps waiting
+
+The HostedCluster is `AVAILABLE` `True`, the NodePool shows 2 current nodes, and still `PROGRESS` stays `Partial` and `present-ready-hcp-1` waits. The ready step waits until the hosted cluster reports its OpenShift version installed, and that needs every cluster operator inside `hcp-1` to be available. Log in to `hcp-1` with its admin kubeconfig and list them:
+
+[source,bash,role=execute]
+----
+oc extract secret/hcp-1-admin-kubeconfig -n clusters --keys=kubeconfig --to=- > ~/hcp-1.kubeconfig
+oc --kubeconfig ~/hcp-1.kubeconfig get co
+----
+
+`console` not available and `ingress` degraded with failing canary checks means the hub's router does not serve `hcp-1`'s routes. `hcp-1`'s apps live under `*.apps.hcp-1.{openshift_cluster_ingress_domain}`. HyperShift publishes them through a wildcard route on the hub, and the hub's router admits wildcard routes only when its IngressController allows them. Check:
+
+[source,bash,role=execute]
+----
+oc get ingresscontroller default -n openshift-ingress-operator \
+  -o jsonpath='{.spec.routeAdmission.wildcardPolicy}{"\n"}'
+----
+
+It must print `WildcardsAllowed`. If it prints nothing, run the patch from xref:06-build-a-cluster.adoc[Build a cluster]:
+
+[source,bash,role=execute]
+----
+oc patch ingresscontroller -n openshift-ingress-operator default --type=json \
+  -p '[{"op":"add","path":"/spec/routeAdmission","value":{"wildcardPolicy":"WildcardsAllowed"}}]'
+----
+
+The hub's router pods restart once, so other tabs may blink. Then `console` and `ingress` turn available, `PROGRESS` turns `Completed`, and `present-ready-hcp-1` turns Compliant.
+
+[[not-imported]]
+=== `hcp-1` is not imported
+
+PolicyStack does not create the ManagedCluster for a hosted cluster. The hypershift-addon imports `hcp-1` into ACM once its control plane is available, and runs `hcp-1`'s ACM agent on the hub. Until the ManagedCluster has joined, `hcp-1` gets no Day-2 Applications. Check it:
+
+[source,bash,role=execute]
+----
+oc get managedcluster hcp-1
+oc get managedcluster hcp-1 \
+  -o jsonpath='{range .status.conditions[*]}{.type}={.status}: {.message}{"\n"}{end}'
+----
+
+`JOINED` and `AVAILABLE` must both be `True`. If they are not, the condition messages say which part of the import is missing.
+
+If the HostedCluster is `AVAILABLE` and repeated checks still show no ManagedCluster, check that automatic import is not turned off on this hub:
+
+[source,bash,role=execute]
+----
+oc get addondeploymentconfig hypershift-addon-deploy-config -n multicluster-engine \
+  -o jsonpath='{.spec.customizedVariables}{"\n"}'
+----
+
+An entry `autoImportDisabled` with value `"true"` stops the import. The lab does not set it; tell your lab administrator.
+
+=== Building `hcp-1` again from scratch
+
+You need this only to change a value that is fixed at create, such as `controllerAvailabilityPolicy`. Destroy the cluster and build it again under the same name:
+
+. Add `state: absent` under `hub: {hub}` in `fleet/hcp-1.yaml`, change nothing else, and ship, exactly as in xref:15-destroy.adoc[Destroy the cluster].
+. Wait until `absent-lifecycle-hcp-1` is Compliant:
++
+[source,bash,role=execute]
+----
+oc get policies.policy.open-cluster-management.io -n pstack absent-lifecycle-hcp-1 -w
+----
+. Make the fix, remove the `state: absent` line in the same commit, and ship. The build starts fresh.
+
+[[destroy]]
+== Destroying `hcp-1`
+
+=== `absent-lifecycle-hcp-1` stays NonCompliant
+
+The destroy runs six steps in order: `absent-guard-hcp-1`, `absent-detach-hcp-1` and `absent-detached-hcp-1` remove the ManagedCluster, `absent-destroy-hcp-1` and `absent-destroyed-hcp-1` remove the HostedCluster, and `absent-cleanup-hcp-1` deletes the copied Secrets and any etcd encryption key Secret HyperShift left. Read where it is:
+
+[source,bash,role=execute]
+----
+oc get policies.policy.open-cluster-management.io -n local-cluster pstack.absent-lifecycle-hcp-1 \
+  -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}{end}'
+----
+
+If no step changes at all, check that no values layer sets `global.remediationAction: inform`. An inform Policy destroys nothing.
+
+=== Stuck at `absent-detached-hcp-1`
+
+The message is `Waiting for the ManagedCluster to be deleted`. The ManagedCluster carries finalizers, and ACM removes them only after `hcp-1`'s ACM agent has cleaned up. For a hosted cluster that agent runs on the hub, as Klusterlet `klusterlet-hcp-1`, and its cleanup waits for `hcp-1` to answer. ACM gives up after 5 minutes of `hcp-1` being unreachable. Look at both:
+
+[source,bash,role=execute]
+----
+oc get managedcluster hcp-1 -o jsonpath='{.metadata.finalizers}{"\n"}'
+oc get klusterlet klusterlet-hcp-1 -o jsonpath='{.metadata.finalizers}{"\n"}'
+----
+
+If the Klusterlet still holds `operator.open-cluster-management.io/klusterlet-hosted-cleanup` and `hcp-1` cannot answer, for example because its workers are gone, remove that one finalizer:
+
+[source,bash]
+----
+oc get klusterlet klusterlet-hcp-1 -o json \
+  | jq '.metadata.finalizers -= ["operator.open-cluster-management.io/klusterlet-hosted-cleanup"]' \
+  | oc replace -f -
+----
+
+Then the ManagedCluster goes away, and the destroy continues on its own.
+
+=== Stuck at `absent-destroyed-hcp-1`
+
+The message is `Waiting for HyperShift to delete the NodePools and the control plane`. HyperShift deletes the NodePool, which deletes the worker VMs, then namespace `clusters-hcp-1` with the control plane in it. See what is left:
+
+[source,bash,role=execute]
+----
+oc get hostedcluster,nodepool -n clusters
+oc get vm,vmi,pods -n clusters-hcp-1
+oc get hostedcluster hcp-1 -n clusters \
+  -o jsonpath='{range .status.conditions[*]}{.type}={.status}: {.message}{"\n"}{end}'
+----
+
+An object that stays with a deletion in progress names, in its conditions or events, what it waits for. Do not remove the HostedCluster's own finalizer to force it: HyperShift would stop cleaning up, and the VMs and namespace `clusters-hcp-1` would stay on the hub. If the HostedCluster is still there and its conditions do not change between checks, tell your lab administrator.
 
 The full list of lifecycle failures is in the link:{ps_docs}/reference/lifecycle/#troubleshooting[lifecycle reference,window=_blank].
 
 == Starting over on a new environment
 
-Not supported. Your repository lives in this cluster's Gitea, and everything PolicyStack set up lives on this hub, so both end with the lab order. A new order gets a new cluster, a new Gitea, and a new AWS account with a different domain. Start again at xref:01-workstation.adoc[Your workstation].
-
-WARNING: Destroy `aws-sno-1` (xref:15-destroy.adoc[module 15]) before either order ends. If the hub goes first, nothing is left to destroy the cluster, and it keeps running in AWS, and costing money, until the AWS order retires and RHDP wipes the account. If the AWS order goes first, its keys stop working and the destroy cannot finish.
+Not supported. Your repository lives in this cluster's Gitea, and everything PolicyStack set up lives on this hub, `hcp-1` included, so all of it ends with the lab order. A new order gets a new cluster and a new Gitea. Start again at xref:01-workstation.adoc[Your workstation].

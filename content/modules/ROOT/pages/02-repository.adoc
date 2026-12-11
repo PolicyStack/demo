@@ -4,13 +4,13 @@ PolicyStack has no server and no database. Everything it applies to a cluster co
 
 In this module you create it. You make an empty private repository on Gitea, fill it from a PolicyStack release with the PolicyStack launcher, and push it. Then you add one shell function, `ship`, that every later module uses to merge a change.
 
-Time: about 15 minutes. Run every command in the *Workstation* tab, logged in to the hub as in xref:01-workstation.adoc[Your workstation].
+Run every command in the *Workstation* tab, logged in to the hub as in xref:01-workstation.adoc[Your workstation].
 
 == Give the workstation your Gitea credentials
 
 The Gitea operator created the user `{gitea_user}` and published its password on the `Gitea` resource. Save it in `~/.bashrc` so every new shell has it, and print it once: you need it to log in to Gitea in the browser.
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 echo "export GITEA_PASSWORD='$(oc get gitea gitea -n gitea -o jsonpath='{.status.userPassword}')'" >> ~/.bashrc
 source ~/.bashrc
@@ -19,7 +19,7 @@ echo "$GITEA_PASSWORD"
 
 Let `git` send the same password when it talks to Gitea, so `git push` never prompts. The `store` helper reads `~/.git-credentials`, which only you can read:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git config --global credential.helper store
 echo "http://{gitea_user}:$GITEA_PASSWORD@gitea.gitea.svc:3000" > ~/.git-credentials
@@ -32,7 +32,7 @@ NOTE: The workstation and Argo CD both run inside this cluster, so they reach Gi
 
 Create a private repository named `fleet` through Gitea's API:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 curl -fsS -u "{gitea_user}:$GITEA_PASSWORD" -H 'Content-Type: application/json' \
   -d '{"name":"fleet","private":true}' http://gitea.gitea.svc:3000/api/v1/user/repos \
@@ -55,7 +55,7 @@ From here you follow the upstream installation guide, link:https://github.com/Po
 
 The launcher, `tools/policystack`, ships inside every release. Your repository does not exist yet, so run the launcher straight from the release tag:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 mise x uv@0.13 -- uvx --python 3.14 \
   --from 'git+{ps_repo}@{ps_start_version}#subdirectory=tools/policystack' \
@@ -65,7 +65,7 @@ mise x uv@0.13 -- uvx --python 3.14 \
 What each part does:
 
 * `mise x uv@0.13 --` runs the rest of the line with uv 0.13, which mise downloads on first use. There is no repository and no `mise.toml` yet to pin it.
-* `uvx` fetches the launcher from the tag in `--from` and runs it. Nothing is cloned or installed for good. The first run downloads the launcher's Python packages from PyPI, and Python 3.14 if uv finds none, so give it a minute.
+* `uvx` fetches the launcher from the tag in `--from` and runs it. Nothing is cloned or installed for good. The first run downloads the launcher's Python packages from PyPI, and Python 3.14 if uv finds none.
 * `policystack install ~/fleet` creates the repository in `~/fleet`. It must not be inside a Git work tree.
 
 The launcher asks four questions. Arrow keys move, Space ticks, Enter confirms:
@@ -106,7 +106,7 @@ PolicyStack {ps_start_version} into /home/lab-user/fleet
 
 The `not added` line says that one optional policy of `acm` waits on an `odf` element you do not have. That policy ships off, so nothing needs `odf` until a cluster turns it on, and the validator would name it then. The two `hub` lines are the files the hub name produces; you read both after the push.
 
-At `Proceed?`, answer `y`. Each element takes a few seconds to copy:
+At `Proceed?`, answer `y`. The launcher copies the framework, then each element:
 
 [source,text,subs="attributes+"]
 ----
@@ -131,16 +131,16 @@ TIP: If anything fails, or you press Ctrl-C, the launcher removes `~/fleet` and 
 
 == Push it
 
-Trust the new repository's `mise.toml`, install the tools it pins, point the repository at Gitea, and push it. `mise install` downloads Helm, Python, uv, prek, gitleaks and the validator, a release binary built from the same tag: about 115 MB, which takes seconds. From now on you run the launcher from your repository with `mise run ps`.
+Trust the new repository's `mise.toml`, install the tools it pins, point the repository at Gitea, and push it. `mise install` downloads Helm, Python, uv, prek, gitleaks and the validator, a release binary built from the same tag: about 115 MB. From now on you run the launcher from your repository with `mise run ps`.
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet && mise trust && mise install
 git remote add origin {git_repo}
 git push -u origin main
 ----
 
-TIP: If `mise install` fails with a 404 for `policystack-validator`, the release is only minutes old: a release attaches its validator binaries a few minutes after its tag appears. Wait and run `mise install` again.
+TIP: If `mise install` fails with a 404 for `policystack-validator`, the release is new: a release attaches its validator binaries only after its tag appears. Run `mise install` again until it succeeds.
 
 Reload the `fleet` repository in link:{gitea_url}[Gitea,window=_blank]: it now holds one commit, `chore: PolicyStack {ps_start_version}`.
 
@@ -148,7 +148,7 @@ That push also put the hub's two files on `main`. The bootstrap command in modul
 
 == What is in it
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 ls stack fleet/hubs values/clusters
 cat fleet/hubs/{hub}.yaml
@@ -225,7 +225,7 @@ Updates come from upstream when you decide. `mise run update` merges a newer rel
 
 On GitHub, every change goes through a pull request, and a required check named `ci` blocks the merge if the change would render broken Policies. This lab uses Gitea with no CI runner, so the `ship` function below plays both parts. Append it to `~/.bashrc`:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cat >> ~/.bashrc <<'EOF'
 include::example$02/ship.bash[]
@@ -245,6 +245,7 @@ What `ship` does, in order:
 . Runs `mise run validate`, the validator that `ci` runs on GitHub. It renders every cluster in `fleet/` the way Argo CD will and checks the result. If it finds an error, `ship` stops and nothing leaves your workstation.
 . Pushes the branch and opens a pull request in Gitea, titled with the argument you pass.
 . Merges the pull request, deletes the branch, and switches you back to an up-to-date `main`. It prints `merged PR #<number>: <title> (<commit>)`.
+. Asks Argo CD to read `main` now, with Argo CD's own refresh annotations on every ApplicationSet and Application in `openshift-gitops`. This is not a PolicyStack feature. Without it Argo CD finds the merge only at its next poll, every 3 minutes, and it caches which commit `main` points to for up to 3 more. With it, new Applications appear and existing ones pick up the merge without waiting for the poll. Before PolicyStack is installed there is nothing to refresh, and this step does nothing. On GitHub a webhook from the Git server to Argo CD does the same job.
 
 WARNING: If `ship` stops after the push with `ship: no pull request created` or `ship: PR #<number> not merged`, the change did not reach `main` and you are still on your branch. See xref:troubleshooting.adoc#ship-not-merged[`ship` stopped with `no pull request created` or `not merged`].
 
