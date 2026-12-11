@@ -26,7 +26,7 @@ Each Application renders its element's Helm chart with a list of values files. L
 
 The last file is the one you change now. Every Application already names it: the ApplicationSet appends `values/clusters/<cluster>.yaml` for every cluster, and Argo CD skips the file while it is missing. For the hub it exists, because the launcher wrote it, so adding keys to it is enough. Check the list on the cluster:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io user-monitoring-demo-hub -n openshift-gitops \
   -o jsonpath='{.spec.source.helm.valueFiles}'; echo
@@ -45,7 +45,7 @@ NOTE: ACM registers every hub as a ManagedCluster of itself named `local-cluster
 
 See what the cluster has today, so you can tell what the change did:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get configmap cluster-monitoring-config -n openshift-monitoring -o jsonpath='{.data.config\.yaml}'; echo
 oc get pods -n openshift-user-workload-monitoring
@@ -59,7 +59,7 @@ TIP: If `enableUserWorkload: true` is already there and pods are running, someon
 
 Each element documents its settings in its own README, generated from its `values.yaml`:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 cat stack/user-monitoring/README.md
@@ -80,7 +80,7 @@ The same rhythm as every change in this lab: branch, edit, commit, `ship`.
 
 The file already holds the launcher's guard and your settings from module 03, so you append to it instead of rewriting it. `stack:` is its only top-level key, so the new block is indented two spaces and lands under it:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 git switch -c user-monitoring
@@ -108,7 +108,7 @@ git diff
 
 You only write the keys you change. `retention` and every other setting keep the element's defaults, because maps merge key by key across files.
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git add -A && git commit -m "feat: turn on user workload monitoring on {hub}"
 ship "feat: turn on user workload monitoring on {hub}"
@@ -131,7 +131,7 @@ WARNING: The file name must be exactly `{hub}.yaml`. With a typo in it, `cat >>`
 
 `ship` already asked Argo CD to read the merge, so the change reaches the Application without waiting for Argo CD's next poll.
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io user-monitoring-demo-hub -n openshift-gitops
 ----
@@ -140,7 +140,7 @@ oc get applications.argoproj.io user-monitoring-demo-hub -n openshift-gitops
 
 Argo CD created the Policies in the `pstack` namespace on the hub:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n pstack
 ----
@@ -156,7 +156,7 @@ The full resource name `policies.policy.open-cluster-management.io` makes sure `
 
 ACM then copies each Policy into the namespace of every cluster its Placement selects, as `pstack.<name>`. The hub is `local-cluster`, so its copies are there. This copy is what the cluster applies and where its compliance is reported:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n local-cluster
 ----
@@ -177,14 +177,14 @@ The same data is in the console. Open the link:{openshift_console_url}[OpenShift
 . The Application `user-monitoring-demo-hub` saw a new commit on `main` and rendered `stack/user-monitoring` again, this time with your `userMonitoring` keys in the last file of the list.
 . The element's converters turned your 7 lines into two Policies, each holding a ConfigurationPolicy, plus one Placement and one PlacementBinding named `user-monitoring-demo-hub`. Argo CD applied them to `pstack`. See the Policy exactly as Git produced it:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io config-user-monitoring-demo-hub -n pstack -o yaml
 ----
 . The Placement selects one cluster: `local-cluster`. ACM copied both Policies into that namespace.
 . ACM's policy controller on the hub compared each ConfigurationPolicy with the live cluster. Under `enforce` it created or patched the two ConfigMaps. On the hub you can list those ConfigurationPolicies, `config-enable` and `ready-statefulsets`:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get configurationpolicies -n local-cluster
 ----
@@ -217,7 +217,7 @@ That is what `ready` is for. It checks the `prometheus-user-workload` and `thano
 ====
 Read its message on the hub's copy:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io pstack.ready-user-monitoring-demo-hub -n local-cluster \
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{"\t"}{.compliant}{"\t"}{.history[0].message}{"\n"}\{end}'
@@ -225,7 +225,7 @@ oc get policies.policy.open-cluster-management.io pstack.ready-user-monitoring-d
 
 Then look at the volumes. A claim stuck in `Pending` usually means the cluster has no default StorageClass:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get pvc -n openshift-user-workload-monitoring
 oc get storageclass
@@ -236,7 +236,7 @@ oc get storageclass
 
 The monitoring stack is running:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get pods -n openshift-user-workload-monitoring
 ----
@@ -245,14 +245,14 @@ Expect a `prometheus-operator` pod and the `prometheus-user-workload-*` and `tha
 
 Your sizes reached the volumes. Each Prometheus replica has a 10Gi claim and each Thanos Ruler replica a 5Gi claim:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get pvc -n openshift-user-workload-monitoring
 ----
 
 And the ConfigMap the Policy wrote is your file, translated:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get configmap user-workload-monitoring-config -n openshift-user-workload-monitoring \
   -o jsonpath='{.data.config\.yaml}'
@@ -284,7 +284,7 @@ An enforced Policy does not run once. ACM's policy controller keeps comparing th
 
 Remove `enableUserWorkload` from `cluster-monitoring-config`, the way someone with cluster-admin might by mistake. The command keeps every other setting in the ConfigMap:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get configmap cluster-monitoring-config -n openshift-monitoring -o json \
   | jq '.data["config.yaml"] |= sub("enableUserWorkload: true\n?"; "")' \
@@ -298,7 +298,7 @@ configmap/cluster-monitoring-config replaced
 
 Now read the setting every 10 seconds for a minute:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 for i in 1 2 3 4 5 6; do
   date +%T
@@ -311,7 +311,7 @@ Shortly after your edit, `enableUserWorkload: true` is back. The controller may 
 
 The hub's copy of the Policy records what the controller did, newest first:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io pstack.config-user-monitoring-demo-hub -n local-cluster \
   -o jsonpath='{range .status.details[0].history[*]}{.lastTimestamp}{"  "}{.message}{"\n"}\{end}'

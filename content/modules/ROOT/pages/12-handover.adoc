@@ -82,9 +82,9 @@ You ran this compatibility check in xref:03-install.adoc[Install ACM and PolicyS
 == Record what runs now
 
 To prove afterwards that nothing was reinstalled, take a snapshot of both Subscriptions and their CSVs. This defines a
-small shell function for this session and writes its output to a file:
+small shell function for this session:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 operators() {
   oc get subscriptions.operators.coreos.com -A --no-headers \
@@ -95,6 +95,12 @@ operators() {
       -o custom-columns=NAME:.metadata.name,PHASE:.status.phase,CREATED:.metadata.creationTimestamp
   done
 }
+----
+
+Then write its output to a file:
+
+[source,bash,role=execute,subs="attributes+"]
+----
 cd ~/fleet
 operators | tee ~/operators-before.txt
 ----
@@ -133,7 +139,7 @@ git diff
 The `gitops` element stays off, and in the rest of this module expect only `hub-acm-{hub}` and `install-acm-{hub}`.
 ====
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c handover
 include::example$12/edit.sh[]
@@ -166,7 +172,7 @@ own file is `values/clusters/hcp-1.yaml`, so `hcp-1` is not affected.
 
 Commit and ship:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git add -A && git commit -m "feat: hand ACM and GitOps to PolicyStack on {hub}"
 ship "feat: hand ACM and GitOps to PolicyStack on {hub}"
@@ -203,7 +209,7 @@ Application to wait for: both sync the merge.
 
 Check the hub's copies of the Policies. Run it again until all three say Compliant:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n local-cluster | grep -E 'acm|gitops'
 ----
@@ -218,7 +224,7 @@ pstack.install-gitops-{hub}   enforce   Compliant   ...
 `hub-acm-{hub}` depends on `install-acm-{hub}`, so it can show Pending first. Then the two Applications report
 Healthy, which is Argo CD's summary of their Policies' compliance:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io acm-{hub} gitops-{hub} -n openshift-gitops
 ----
@@ -240,7 +246,7 @@ xref:05-first-config.adoc[Your first configuration].
 NonCompliant on an `install` Policy means a name in the compatibility table does not match. Read each template's last
 message:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io pstack.install-gitops-{hub} -n local-cluster \
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}\{end}'
@@ -254,7 +260,7 @@ the OperatorGroup name: compare `operatorGroup.name` with `oc get operatorgroups
 
 Take the snapshot again and compare:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 diff ~/operators-before.txt <(operators) && echo "no change"
 ----
@@ -265,8 +271,8 @@ no change
 ----
 
 Same Subscriptions, same channels, same approval mode, same CSVs with the same creation times. The Policies adopted
-what was running. If `operators` is not defined any more (a new shell after a workstation reload), paste the function
-from <<record>> again.
+what was running. If `operators` is not defined any more (a new shell after a workstation reload), run the first block
+in <<record>> again.
 
 NOTE: If the diff shows a newer CSV, OLM installed an upgrade from the channel while you worked. That is the automatic
 approval module 03 set, not the handover.

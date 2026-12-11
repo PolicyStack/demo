@@ -74,7 +74,7 @@ When the cluster is up, ACM's hypershift-addon imports it as ManagedCluster `hcp
 
 Building clusters needs a hub that manages itself. Module 03 already checked this; confirm it is still true:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get managedclusters -l local-cluster=true
 ----
@@ -87,7 +87,7 @@ local-cluster   true           ...   True
 
 HyperShift reaches the hub through an ACM add-on on `local-cluster`. ACM turns it on by default:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get managedclusteraddon hypershift-addon -n local-cluster
 ----
@@ -100,7 +100,7 @@ hypershift-addon   True        ...
 
 The control plane's etcd and the worker VMs' disks go on the hub's default StorageClass, and Red Hat lists one as a prerequisite. Check that one class shows `(default)` after its name:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get storageclass
 ----
@@ -114,7 +114,7 @@ A hosted cluster on OpenShift Virtualization needs two things the hub does not h
 
 Both come from PolicyStack elements. `mise run ps \-- add` copies an element into your repository, and a values layer turns it on (xref:07-operators.adoc[module 7] looks at what `add` copies). Start a branch and add the two elements. `add` needs a clean working tree and commits on the branch you are on:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 git switch main && git pull -q
@@ -139,7 +139,7 @@ A copied element ships with `enabled: false` and changes nothing until a layer t
 
 MetalLB needs addresses that nothing else on the hub's node network uses. Look at the nodes' addresses:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get nodes -o wide
 ----
@@ -148,7 +148,7 @@ The `INTERNAL-IP` column shows addresses in `10.10.10.0/24`. The lab reserves `{
 
 Turn both elements on for the hub. The first line keeps the range in a variable, and the heredoc is unquoted, so the shell fills in `$LB_RANGE`:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 LB_RANGE={lb_range}
 cat >> values/clusters/{hub}.yaml <<EOF
@@ -196,7 +196,7 @@ These keys go in the hub's own file. In step 3 you create a layer that the hub a
 
 Commit and ship both commits, the copy and the switch, in one pull request:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git add -A && git commit -m "feat: run OpenShift Virtualization and MetalLB on the hub"
 git log --oneline main..
@@ -217,7 +217,7 @@ Nothing in the build waits for OpenShift Virtualization: the lifecycle Policy ch
 
 `ship` already asked Argo CD to read the merge, so Argo CD creates Applications `virtualization-{hub}` and `metallb-{hub}`, and they render five Policies into `pstack`. Repeat this until all five are Compliant. Each `config` Policy waits for its operator to install, and `addressing` waits for `config`:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n pstack | grep -E 'virtualization|metallb'
 ----
@@ -233,7 +233,7 @@ install-virtualization-{hub}   enforce   Compliant   ...
 
 `config-virtualization-{hub}` is Compliant as soon as HyperConverged exists. The operator then still has to deploy everything it describes, and the element has no Policy that waits for that. Wait for it yourself:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc wait hyperconverged kubevirt-hyperconverged -n openshift-cnv --for=condition=Available --timeout=20m
 ----
@@ -245,7 +245,7 @@ hyperconverged.hco.kubevirt.io/kubevirt-hyperconverged condition met
 
 One change remains, and PolicyStack does not make it. The hosted cluster's applications, its console among them, get host names under `apps.hcp-1.{openshift_cluster_ingress_domain}`: a subdomain of the hub's own. HyperShift serves that whole subdomain through the hub's router with one wildcard Route, and the hub's router refuses wildcard Routes by default. Without them the hosted cluster's console and ingress never become available, and the build never finishes. No element in this PolicyStack release manages the setting, so allow wildcard Routes by hand, as Red Hat's procedure does:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc patch ingresscontroller -n openshift-ingress-operator default --type=json \
   -p '[{"op":"add","path":"/spec/routeAdmission","value":{"wildcardPolicy":"WildcardsAllowed"}}]'
@@ -264,7 +264,7 @@ The hub needs two values to build a cluster: a pull secret for Red Hat's images,
 
 Generate an SSH key for the new cluster's nodes and take the hub's own pull secret:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 mkdir -p -m 700 ~/.ssh
 ssh-keygen -t ed25519 -N '' -q -f ~/.ssh/hcp-1
@@ -273,7 +273,7 @@ oc get secret pull-secret -n openshift-config -o jsonpath='{.data.\.dockerconfig
 
 Create the Secret in `open-cluster-management`, a namespace ACM already created, then delete the local pull secret copy:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc create secret generic kubevirt-secret -n open-cluster-management \
   --from-file=pullSecret=$HOME/pull-secret.json --from-file=ssh-publickey=$HOME/.ssh/hcp-1.pub
@@ -282,14 +282,14 @@ rm ~/pull-secret.json
 
 Optional: these two labels list the Secret under *Credentials* in the ACM console. Nothing else reads them.
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc label secret kubevirt-secret -n open-cluster-management cluster.open-cluster-management.io/credentials= cluster.open-cluster-management.io/type=kubevirt
 ----
 
 Check that both keys are there. PolicyStack reads only these two:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get secret kubevirt-secret -n open-cluster-management -o json | jq '.data | keys'
 ----
@@ -308,7 +308,7 @@ NOTE: Keep the Secret for the cluster's life. The Policy reads it every time it 
 
 Start a branch for the build from an up-to-date `main`:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 git switch main && git pull -q
@@ -317,7 +317,7 @@ git switch -c build-hcp-1
 
 The hub and the new cluster should share their configuration, so they need a layer they both read. Create it now with nothing in it. You fill it in the next two modules, and every cluster that lists it gets what you add, the new one included.
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 mkdir -p values/environments
 cat > values/environments/lab.yaml <<'EOF'
@@ -327,7 +327,7 @@ EOF
 
 Add it to the hub's fleet file. Until now that file held only `revision: main`; it gains a `valueFiles` list with the lab layer as its only entry. Layers are read top to bottom and later ones win, and `values/clusters/{hub}.yaml` is read after every listed layer, so the hub's own settings still override the shared layer:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cat > fleet/hubs/{hub}.yaml <<'EOF'
 include::example$06b/fleet/hubs/demo-hub.yaml[]
@@ -340,7 +340,7 @@ NOTE: A `valueFiles` entry that names a missing file fails the validator with PO
 
 The build settings that would be the same for every hosted cluster in the lab go into a platform layer. Only the `lifecycle-<cluster>` Application reads `install`, so the Day-2 elements ignore this file.
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 mkdir -p values/platforms
 cat > values/platforms/kubevirt.yaml <<'EOF'
@@ -357,7 +357,7 @@ EOF
 
 Read the version the hub runs. The new cluster gets the same release:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 VERSION=$(oc get clusterversion version -o jsonpath='{.status.desired.version}')
 echo "$VERSION stable-${VERSION%.*}"
@@ -370,14 +370,14 @@ echo "$VERSION stable-${VERSION%.*}"
 
 Your version may differ. HyperShift lists the minor releases it can build in a ConfigMap; the minor in your channel must be one of them. If it is not, stop and tell your lab administrator: this hub's HyperShift cannot build its own release.
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get configmap supported-versions -n hypershift -o jsonpath='{.data.supported-versions}'; echo
 ----
 
 Write the fleet file. The heredoc fills in the version and channel:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cat > fleet/hcp-1.yaml <<EOF
 include::example$06b/fleet/hcp-1.yaml[]
@@ -414,7 +414,7 @@ IMPORTANT: HyperShift keeps retrying, so a wrong `replicas` or a missing Secret 
 
 == Step 6: Ship it
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git add -A && git commit -m "feat: build hcp-1 on the hub's OpenShift Virtualization"
 ship "feat: build hcp-1 on the hub's OpenShift Virtualization"
@@ -434,21 +434,21 @@ The validator checked what the hub will do with the change: that `hubs/{hub}.yam
 
 Fleet files are read from `main`. `ship` already asked Argo CD to read the merge, so it picks up the new file. Repeat this until `lifecycle-hcp-1` is listed; until then it reports NotFound:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io -n openshift-gitops lifecycle-hcp-1
 ----
 
 Once the Application is listed, watch its Policy. If this also reports NotFound, the Application has not synced yet: run it again until the Policy is listed. The Policy is Compliant when the cluster is built; nothing depends on the watch, so stop it with kbd:[Ctrl+C] whenever you like:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n pstack present-lifecycle-hcp-1 -w
 ----
 
 To see which step it is on, read each step's latest message. ACM's copy of the Policy on the hub is named `pstack.present-lifecycle-hcp-1` and lives in namespace `local-cluster`:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n local-cluster pstack.present-lifecycle-hcp-1 \
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}\{end}'
@@ -471,7 +471,7 @@ IMPORTANT: During the build `present-lifecycle-hcp-1` is NonCompliant and Argo C
 
 HyperShift's side of the build:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get hostedcluster,nodepool -n clusters
 oc get pods -n clusters-hcp-1
@@ -491,7 +491,7 @@ The same build is visible in the link:{openshift_console_url}[OpenShift console,
 ====
 HyperShift keeps retrying, so a failed build shows as a step or a HostedCluster that never gets further. Read the HostedCluster's conditions:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get hostedcluster hcp-1 -n clusters \
   -o jsonpath='{range .status.conditions[*]}{.type}{"="}{.status}{": "}{.message}{"\n"}\{end}'
@@ -548,7 +548,7 @@ Everything else comes from ACM's own components. HyperShift creates namespace `c
 
 Look at what the Policy asked for:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get hostedcluster hcp-1 -n clusters -o yaml
 ----
@@ -557,7 +557,7 @@ Scroll back with the mouse wheel to read all of it. You will find `controllerAva
 
 The `LoadBalancer` Service is where MetalLB comes in. Its `EXTERNAL-IP` is an address from `{lb_range}`:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get svc -n clusters-hcp-1 | grep LoadBalancer
 ----

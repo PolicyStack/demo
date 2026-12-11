@@ -6,7 +6,7 @@ The bootstrap command in module 3 read `fleet/hubs/{hub}.yaml`, the one-line fil
 
 Argo CD does not read `main` the moment you bootstrap: the ApplicationSet polls Git every 3 minutes, and Argo CD caches which commit a branch points to for 3 minutes. Run this until four lines appear:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io -n openshift-gitops | grep {hub}
 ----
@@ -26,14 +26,14 @@ ACM installs a second resource kind called `applications`, so the command uses t
 ====
 These annotations are Argo CD's own refresh mechanism, not a PolicyStack feature. The first asks the ApplicationSet controller to re-read Git now instead of at its next poll. It changes nothing else.
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite
 ----
 
 Once an Application exists, the same works for it:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc annotate applications.argoproj.io acm-{hub} -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite
 ----
@@ -44,7 +44,7 @@ oc annotate applications.argoproj.io acm-{hub} -n openshift-gitops argocd.argopr
 ====
 Read the pointer first, then Application `policystack`, then the ApplicationSet that creates the element Applications:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applicationset policystack-install -n openshift-gitops \
   -o jsonpath='{.status.conditions[?(@.type=="ErrorOccurred")].message}'
@@ -117,7 +117,7 @@ Every Application is Synced and Healthy, and every one renders nothing. Three el
 
 Check that no Policy exists yet, in `pstack`, where Argo CD writes them:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n pstack
 ----
@@ -129,7 +129,7 @@ No resources found in pstack namespace.
 
 You can see exactly which files an Application reads. They match the list in "How a fleet file becomes Applications" above:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io acm-{hub} -n openshift-gitops -o jsonpath='{.spec.source.helm.valueFiles}{"\n"}'
 ----
@@ -151,7 +151,7 @@ NOTE: If Argo CD shows no Applications while `oc` lists them, your OpenShift use
 
 In the Workstation tab, read the hub's fleet file. It is still the line the launcher wrote:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 cat fleet/hubs/{hub}.yaml
@@ -164,7 +164,7 @@ revision: main
 
 Its values file holds the launcher's guard and your operator settings from module 3:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cat values/clusters/{hub}.yaml
 ----

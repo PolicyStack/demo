@@ -41,6 +41,8 @@ RHDP's `field-content` Application renders `deploy/bootstrap`, which creates onl
 
 `deploy/lab` holds the Gitea instance (user `lab-user`, password in the CR status), its Route without `X-Frame-Options` so Showroom's **Gitea** tab can frame it, and the workstation: RHDP's Showroom terminal image with `make` added, a 10Gi home, opened in Showroom's **Workstation** tab.
 
+The guide's **Run** button (`role=execute` on a `[source,bash]` block) cannot reach the Workstation tab by itself: Showroom's theme types into the terminal through the frame's DOM, and the workstation is another origin. `supplemental-ui/js/lab-run.js` posts the block to the workstation instead. There, `run.html` in `deploy/lab/workstation.yaml` accepts it only from a page on the cluster's apps domain, pastes it and presses Enter. An initContainer appends `run.html` to the page the image's own ttyd serves, and ttyd serves that copy through `-I`, passed in `RUNCOMMAND`. Leave `role=execute` off blocks the learner must edit first, alternatives to another block, and repairs for one specific failure.
+
 The workstation's Route has no login of its own, the same as Showroom's built-in terminal. With Secret `cluster-admin` in its environment, anyone with the URL can read the cluster administrator's password from the moment the lab deploys, and has the learner's cluster-admin session once they run `oc login`, until the environment is retired. The password is already in the `field-content` Application's values and the order's provisioning log.
 
 ## Repository
@@ -48,6 +50,7 @@ The workstation's Route has no login of its own, the same as Showroom's built-in
 | Path | What |
 |---|---|
 | `site.yml`, `ui-config.yml`, `content/` | The Showroom guide (Antora). RHDP requires these at the root |
+| `supplemental-ui/` | Additions to Showroom's theme: the Run button for the Workstation tab |
 | `content/antora.yml` | Lab attributes. `ps_start_version` is the PolicyStack release the learner installs; `ps_version` is the release module 13 updates to |
 | `content/modules/ROOT/examples/` | Every file the learner writes, included by the pages and validated by CI |
 | `deploy/bootstrap/` | Helm chart the order's path points at |
@@ -71,4 +74,4 @@ For each PolicyStack release, by hand:
 
 To start learners on the new release, raise `ps_start_version` to it as well.
 
-Infrastructure pins are bumped by hand, each with one test order: the terminal and `s2i-base` image digests in `deploy/lab/workstation.yaml`, the Gitea catalog digest in `deploy/bootstrap/values.yaml` and `giteaImageTag` in `deploy/lab/gitea.yaml`.
+Infrastructure pins are bumped by hand, each with one test order: the terminal and `s2i-base` image digests in `deploy/lab/workstation.yaml`, the Gitea catalog digest in `deploy/bootstrap/values.yaml` and `giteaImageTag` in `deploy/lab/gitea.yaml`. After a terminal image bump, check that the pod log shows `custom index.html: /opt/ttyd/index.html` and that **Run** still works: the `-I` in `RUNCOMMAND` relies on the image's `runttyd` expanding it unquoted.

@@ -24,6 +24,18 @@ data:
     set -g mouse on
     set -g history-limit 50000
     set -g status off
+  # Appended to ttyd's own page by the ttyd-index initContainer. The guide's Run button
+  # (supplemental-ui/js/lab-run.js) posts {type: "run", text} here from Showroom, another route on
+  # this cluster's apps domain: paste the text as Ctrl+V would, then press Enter.
+  run.html: |
+    <script>
+    addEventListener('message', ({ origin, data }) => {
+      if (data?.type !== 'run' || !new URL(origin).hostname.endsWith(location.hostname.slice(location.hostname.indexOf('.')))) return
+      term.focus()
+      term.paste(data.text)
+      term.input('\r')
+    })
+    </script>
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -53,14 +65,31 @@ spec:
           volumeMounts:
             - name: tools
               mountPath: /opt/tools
+        # ttyd serves its whole client as one page. Save the pinned binary's own page and append
+        # run.html, so the page never drifts from the binary.
+        - name: ttyd-index
+          image: quay.io/rhpds/openshift-showroom-terminal-ocp:4.20@sha256:606317dc396db33b879c1d3807844990cd37bb0c787b0b525edbeb70283b5350
+          command:
+            - bash
+            - -c
+            - >-
+              ttyd -p 7690 true & until curl -fsS -o /opt/ttyd/index.html http://127.0.0.1:7690/; do sleep 0.2; done;
+              kill $!; cat /opt/lab/run.html >> /opt/ttyd/index.html
+          volumeMounts:
+            - name: ttyd
+              mountPath: /opt/ttyd
+            - name: tmux
+              mountPath: /opt/lab
       containers:
         - name: terminal
           image: quay.io/rhpds/openshift-showroom-terminal-ocp:4.20@sha256:606317dc396db33b879c1d3807844990cd37bb0c787b0b525edbeb70283b5350
           env:
             - name: PATH
               value: /opt/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+            # The image's runttyd expands RUNCOMMAND unquoted after ttyd's own flags, so a leading -I
+            # reaches ttyd as its custom page. Re-check on every digest bump of this image.
             - name: RUNCOMMAND
-              value: tmux -f /opt/lab/tmux.conf new-session -A -s lab
+              value: -I /opt/ttyd/index.html tmux -f /opt/lab/tmux.conf new-session -A -s lab
           envFrom:
             - secretRef:
                 name: cluster-admin
@@ -84,11 +113,15 @@ spec:
               mountPath: /opt/tools
             - name: tmux
               mountPath: /opt/lab
+            - name: ttyd
+              mountPath: /opt/ttyd
       volumes:
         - name: home
           persistentVolumeClaim:
             claimName: home
         - name: tools
+          emptyDir: {}
+        - name: ttyd
           emptyDir: {}
         - name: tmux
           configMap:

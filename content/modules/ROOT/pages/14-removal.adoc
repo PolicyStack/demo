@@ -43,7 +43,7 @@ Off by default is the safe choice. With prune on, deleting a line from a values 
 
 In module 7 one line in `values/environments/lab.yaml` installed OpenShift Pipelines on every lab cluster. One line takes it away. Look at what exists now:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -A | grep pipelines
 ----
@@ -60,7 +60,7 @@ Two Policies in `pstack`, one per cluster, and the two copies ACM made in each c
 
 Make the change on a branch. The `sed` command flips the one `enabled` line under `pipelines:`; you can make the same edit in `vim` instead.
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 git switch -c pipelines-off
@@ -84,7 +84,7 @@ git diff
 
 One line changed, and nothing else. Commit and ship it:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git add -A && git commit -m "feat: turn off OpenShift Pipelines on the lab fleet"
 ship "feat: turn off OpenShift Pipelines on the lab fleet"
@@ -109,7 +109,7 @@ merged PR #...: feat: turn off OpenShift Pipelines on the lab fleet (...)
 
 Run the same check as before until it prints nothing:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -A | grep pipelines || echo "no Pipelines Policies"
 ----
@@ -123,7 +123,7 @@ On the hub, Argo CD removed six objects: for each cluster, Policy `install-pipel
 
 The Applications themselves stay, with nothing in them. They come back to life the moment a layer turns the element on again:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io -n openshift-gitops pipelines-{hub} pipelines-hcp-1
 ----
@@ -139,7 +139,7 @@ pipelines-hcp-1      ...           ...
 
 The operator is still installed on the hub:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get csv -n openshift-operators | grep pipelines
 ----
@@ -151,7 +151,7 @@ openshift-pipelines-operator-rh.v...   Red Hat OpenShift Pipelines   ...   Succe
 
 And on `hcp-1`. HyperShift keeps an admin kubeconfig for every hosted cluster in a Secret next to its HostedCluster: `hcp-1-admin-kubeconfig` in namespace `clusters`. This saves it to your home directory so you can query the cluster from the workstation:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc extract -n clusters secret/hcp-1-admin-kubeconfig --keys=kubeconfig --to=- > ~/hcp-1.kubeconfig
 oc --kubeconfig ~/hcp-1.kubeconfig get csv -n openshift-operators | grep pipelines
@@ -166,7 +166,7 @@ The *Pipelines* menu is still in the hub's console, and the PipelineRun you crea
 
 What did change is who looks after the operator. Its Subscription keeps the approval mode the OperatorPolicy last set, and the two clusters differ:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get subscriptions.operators.coreos.com openshift-pipelines-operator-rh -n openshift-operators -o jsonpath='{.spec.installPlanApproval}{"\n"}'
 oc --kubeconfig ~/hcp-1.kubeconfig get subscriptions.operators.coreos.com openshift-pipelines-operator-rh -n openshift-operators -o jsonpath='{.spec.installPlanApproval}{"\n"}'
@@ -202,7 +202,7 @@ Turning an element off is the safe, reversible removal. When you do want the ope
 ====
 . *Delete the operands while the operator still runs.* Uninstalling removes the operator but leaves what it manages, and only a running operator can process the finalizers on its own resources. For OpenShift Pipelines, Red Hat's uninstall procedure deletes the operator's operand instances, which means the cluster-wide `TektonConfig`:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get tektonconfig
 oc delete tektonconfig --all
@@ -214,7 +214,7 @@ WARNING: This removes the Pipelines components from the hub, including everythin
 +
 Change only the `pipelines` block. The rest of `values/clusters/{hub}.yaml` must stay: the launcher's `gitops` guard, your module 03 operator settings, UWM from module 05, OpenShift Virtualization and MetalLB from module 06 and the handover from module 12. Overwriting the file would drop them, and Argo CD would prune `config-user-monitoring-{hub}` and `ready-user-monitoring-{hub}`, the five `virtualization` and `metallb` Policies that host `hcp-1`, and `hub-acm-{hub}`, `install-acm-{hub}` and `install-gitops-{hub}`. The `pipelines` block has been last in the file since module 7, after the `virtualization` and `metallb` blocks, so the `sed` deletes from its first line to the end of the file and keeps everything above it. `cat >>` appends the new block in its place:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c uninstall-pipelines
 include::example$14/edit.sh[]
@@ -243,7 +243,7 @@ git diff
 +
 Four lines in, two out, and nothing else in the file changed. Commit and ship:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git add -A && git commit -m "feat: uninstall OpenShift Pipelines from {hub}"
 ship "feat: uninstall OpenShift Pipelines from {hub}"
@@ -253,14 +253,14 @@ ship "feat: uninstall OpenShift Pipelines from {hub}"
 
 . *Watch it go.* Policy `install-pipelines-{hub}` reports NonCompliant until the CSV is gone, then Compliant:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n pstack install-pipelines-{hub} -w
 ----
 +
 Press kbd:[Ctrl+C] once it reads Compliant, then check the CSV:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get csv -n openshift-operators | grep pipelines || echo "no Pipelines CSV"
 ----

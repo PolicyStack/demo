@@ -50,7 +50,7 @@ The element defaults to DISA STIG: three profiles, including node scans. The lab
 
 Every lab cluster reads `values/environments/lab.yaml`, so this is where to turn it on. Replace the file with this version, which keeps the pipelines lines from module 07 and adds the compliance block:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 git switch -c compliance
@@ -72,7 +72,7 @@ Three settings, each for a reason:
 
 So the shared layer turns the element on for every cluster, and one file turns it off for one cluster. Write `hcp-1`'s own values file, in the same branch:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cat > values/clusters/hcp-1.yaml <<'EOF'
 include::example$08a/values/clusters/hcp-1.yaml[]
@@ -91,7 +91,7 @@ Both files go in one pull request so that no merge ever turns the scan on for `h
 
 Commit and ship:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git add -A && git commit -m "feat: run a CIS scan on every lab cluster but hcp-1"
 ship "feat: run a CIS scan on every lab cluster but hcp-1"
@@ -111,7 +111,7 @@ The `compliance-demo-hub` Application already exists from module 07, rendering n
 
 List the Policies on the hub:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n pstack | grep -E 'NAME|compliance'
 ----
@@ -132,7 +132,7 @@ The states move in order:
 
 The operator installs, parses its profiles, then runs the scan. Once `install-compliance-demo-hub` is Compliant, follow the scan itself with:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get compliancescan -n openshift-compliance -w
 ----
@@ -165,7 +165,7 @@ With node profiles, one rule produces one result per node role, for example `rhc
 
 Every Policy in `pstack` has a copy in the namespace of each cluster it targets. The hub is the managed cluster `local-cluster`, and its copy carries one status line per template. Print the template name, state and latest message:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io pstack.findings-compliance-demo-hub -n local-cluster \
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{"\t"}{.compliant}{"\t"}{.history[0].message}{"\n"}\{end}'
@@ -181,7 +181,7 @@ NOTE: ACM caps a message at 4096 bytes and ends a longer one with `...[truncated
 
 List the failed results with their severity:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get ccr -n openshift-compliance -l compliance.openshift.io/check-status=FAIL -L compliance.openshift.io/check-severity
 ----
@@ -192,7 +192,7 @@ A waiver accepts a failed rule. The rule keeps being scanned and the raw `FAIL` 
 
 The lab waives `api-server-encryption-provider-cipher`: etcd encryption is not configured on a default cluster, and turning it on is out of scope for a lab. Check that it failed on your hub and read its rule name from the result:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get ccr -n openshift-compliance ocp4-cis-api-server-encryption-provider-cipher
 oc get ccr -n openshift-compliance ocp4-cis-api-server-encryption-provider-cipher \
@@ -204,11 +204,11 @@ oc get ccr -n openshift-compliance ocp4-cis-api-server-encryption-provider-ciphe
 api-server-encryption-provider-cipher
 ----
 
-IMPORTANT: Waive it only if the first command shows `FAIL`. If it shows `PASS`, or the result does not exist, pick any result from your FAIL list above, read its rule name with the second command, and use that rule name in the file below instead.
+IMPORTANT: Waive it only if the first command shows `FAIL`. If it shows `PASS`, or the result does not exist, pick any result from your FAIL list above, read its rule name with the second command, then copy the block below, change the rule name in it to yours, and run it.
 
 Add the waiver:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c waive-encryption
 cat > values/environments/lab.yaml <<'EOF'
@@ -228,7 +228,7 @@ The key is the rule name, and the value is the reason: who accepted it and why, 
 ====
 Prefix the waiver key with the scan name, which turns it into the result name, and run the validator without shipping:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 sed -i '/waivers:/{n;s/^        /&ocp4-cis-/}' values/environments/lab.yaml
 mise run validate
@@ -247,7 +247,7 @@ error RENDER000 [compliance/hcp-1] Error: execution error at (compliance/templat
 
 Put the rule name back before you continue:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 sed -i 's/^        ocp4-cis-/        /' values/environments/lab.yaml
 git diff
@@ -257,7 +257,7 @@ git diff
 
 Commit and ship:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git add -A && git commit -m "feat: waive api-server-encryption-provider-cipher on the lab fleet"
 ship "feat: waive api-server-encryption-provider-cipher on the lab fleet"
@@ -265,7 +265,7 @@ ship "feat: waive api-server-encryption-provider-cipher on the lab fleet"
 
 What Argo CD syncs is one line in each of four templates of `findings-compliance-demo-hub`: the list of waived rules. No rescan runs: the waiver takes effect at the next evaluation. After the sync, run the status command again:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io pstack.findings-compliance-demo-hub -n local-cluster \
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{"\t"}{.compliant}{"\t"}{.history[0].message}{"\n"}\{end}'
@@ -279,7 +279,7 @@ NOTE: `oc get compliancesuite -n openshift-compliance` still reports `NON-COMPLI
 
 Nobody clicked "accept risk" in a console. The waiver is a commit, so Git holds who added it, when, and why:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git log -p values/environments/lab.yaml
 ----

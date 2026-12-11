@@ -66,8 +66,8 @@ The `hcp-1` build runs in the background from module 06 to module 10, so you kee
 
 == How the screen works
 
-* *Left:* this guide. Copy each command from it into the terminal.
-* *Right:* the *Workstation* tab, a bash terminal as `lab-user`, running in a pod on the hub. Your home directory is kept if the terminal restarts, and reloading the page reconnects to the same session, so running commands keep running. Scroll with the mouse wheel. If you want more room, open it in its own browser tab: link:{workstation_url}[Workstation,window=_blank].
+* *Left:* this guide. *Run*, the terminal icon on a command, pastes it into the *Workstation* tab and presses Enter. A command without *Run* either needs a change first or is only for the case the text around it describes: read the text, copy the command, change it if the text says so, then run it.
+* *Right:* the *Workstation* tab, a bash terminal as `lab-user`, running in a pod on the hub. Your home directory is kept if the terminal restarts, and reloading the page reconnects to the same session, so running commands keep running. Scroll with the mouse wheel. If you want more room, open it in its own browser tab: link:{workstation_url}[Workstation,window=_blank]. Both show the same session, so a command you *Run* shows up there too.
 * *Right, Gitea tab:* your Git server, inside this page. The guide's Gitea links open it in a new browser tab instead.
 * *Consoles:* the OpenShift console and Argo CD refuse to load inside this page. Their tabs next to *Workstation*, and the links in the guide, open them in a new browser tab:
 ** link:{openshift_console_url}[OpenShift console,window=_blank]: log in with the administrator account that module 01 shows you how to read in the Workstation tab. It is also on your lab order's details page in the Red Hat Demo Platform.

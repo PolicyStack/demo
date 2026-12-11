@@ -61,7 +61,7 @@ The change you roll out raises the severity of the OpenShift Pipelines Policies 
 
 Every template PolicyStack renders carries a severity: `low`, `medium`, `high` or `critical`. ACM reports it with the template when it is NonCompliant; it creates and changes nothing on the cluster. The `pipelines` element renders one Policy per cluster, `install-pipelines-<cluster>`, with three templates: the namespace, the CSV status check and the OperatorPolicy. Define a small shell function for this module that prints their severities for both clusters:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 severities() {
   for c in {hub} hcp-1; do
@@ -84,7 +84,7 @@ One word per template. These are the root Policies in `pstack`, exactly as Argo 
 
 A tag is a name for one commit that does not move when `main` does. Tag what `main` holds now and push the tag to Gitea, where Argo CD can see it:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 git switch main && git pull -q
@@ -106,7 +106,7 @@ NOTE: Anyone with push rights can move or delete a tag, which changes or breaks 
 
 Change one line in the cluster's fleet file:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c pin-lab-1
 sed -i 's/^revision: main$/revision: lab-1/' fleet/hcp-1.yaml
@@ -126,7 +126,7 @@ git diff
 ====
 `ship` runs the validator, and its rule POLICY052 resolves every `revision` the way Argo CD does. It also checks that the commit holds everything the fleet file uses: `stack/`, `lifecycle/` for a cluster with `hub`, the `upgrade` element for `version` and `channel`, and every `valueFiles` entry. Pin a tag nobody created:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 sed -i 's/^revision: lab-1$/revision: lab-9/' fleet/hcp-1.yaml
 mise run validate
@@ -144,7 +144,7 @@ error POLICY052 revision "lab-9" is not a tag, branch or commit SHA of this repo
 
 Put the pin back before you continue:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 sed -i 's/^revision: lab-9$/revision: lab-1/' fleet/hcp-1.yaml
 ----
@@ -154,7 +154,7 @@ WARNING: The validator looks for tags in your clone. A tag you created but did n
 
 Commit and ship:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git add -A && git commit -m "chore: pin hcp-1 to lab-1"
 ship "chore: pin hcp-1 to lab-1"
@@ -170,7 +170,7 @@ merged PR #...: chore: pin hcp-1 to lab-1 (...)
 
 `ship` already asked Argo CD to read the merge, so the ApplicationSets regenerate `hcp-1`'s Applications with the new revision. Check the revision each Application now renders from:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io -n openshift-gitops \
   -o custom-columns=NAME:.metadata.name,REVISION:.spec.source.targetRevision | grep -E '^NAME|hcp-1'
@@ -196,7 +196,7 @@ There is one Application per directory in `stack/`, whether or not the element i
 
 Make the Pipelines Policies report `high` instead of `medium` on every lab cluster. An element's `default` block holds what every Policy of the element uses unless the Policy sets its own. Helm merges your `default` into the element's, so the `remediationAction: enforce` the element sets there stays. The command adds two lines under `enabled: true` in the `pipelines` block:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c pipelines-severity
 sed -i '/^  pipelines:$/,/^    enabled:/ s/^    enabled: true$/&\n    default:\n      severity: high/' \
@@ -219,7 +219,7 @@ git diff
 
 Commit and ship:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git add -A && git commit -m "feat: rate OpenShift Pipelines policies high on the lab fleet"
 ship "feat: rate OpenShift Pipelines policies high on the lab fleet"
@@ -237,7 +237,7 @@ merged PR #...: feat: rate OpenShift Pipelines policies high on the lab fleet (.
 
 `ship` already asked Argo CD to read the merge, so `pipelines-{hub}` syncs it. Then run the function again:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 severities
 ----
@@ -250,7 +250,7 @@ hcp-1: medium medium medium
 
 The hub took the change, and `hcp-1` did not. Both Applications render the same file from the same repository. They differ only in the commit they read it at:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io pipelines-{hub} pipelines-hcp-1 -n openshift-gitops \
   -o custom-columns=NAME:.metadata.name,REVISION:.spec.source.targetRevision,COMMIT:.status.sync.revision
@@ -271,7 +271,7 @@ NOTE: A pin freezes what the cluster reads from the repository. It does not free
 
 The change has proved itself on the hub. Tag the new state of `main` and look at exactly what `hcp-1` would receive:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git tag lab-2
 git push origin lab-2
@@ -295,7 +295,7 @@ Those five paths are what a pinned cluster reads at its revision, so this diff i
 
 Move the pin:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c promote-lab-2
 sed -i 's/^revision: lab-1$/revision: lab-2/' fleet/hcp-1.yaml
@@ -305,7 +305,7 @@ ship "chore: promote hcp-1 to lab-2"
 
 The ApplicationSets pick it up. Check:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 severities
 ----
@@ -323,7 +323,7 @@ hcp-1: high high high
 ====
 ACM copies each root Policy into the namespace of every managed cluster it applies to, named `<namespace>.<name>`, and the cluster's policy controllers evaluate that copy. Print the copy's severities and its compliance:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io pstack.install-pipelines-hcp-1 -n hcp-1 \
   -o jsonpath='{.spec.policy-templates[*].objectDefinition.spec.severity}{"\n"}{.status.compliant}{"\n"}'
@@ -342,7 +342,7 @@ The copy carries the new severity, and the Policy stays `Compliant`: severity ch
 
 Rolling back a tag-pinned cluster is the same move in the other direction:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c rollback-lab-1
 sed -i 's/^revision: lab-2$/revision: lab-1/' fleet/hcp-1.yaml
@@ -352,7 +352,7 @@ ship "revert: roll hcp-1 back to lab-1"
 
 Once the Applications show `lab-1` again:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 severities
 ----
@@ -391,7 +391,7 @@ This rollback was complete because a severity lives only inside the Policy. A ro
 
 The rest of the lab expects `hcp-1` to take every merge to `main`: xref:14-removal.adoc[Remove configuration safely] turns an element off for both clusters in one change. Put the pin back on the branch:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c follow-main
 sed -i 's/^revision: lab-1$/revision: main/' fleet/hcp-1.yaml

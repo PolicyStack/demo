@@ -20,7 +20,7 @@ Steps 2 to 5 involve no command, no script and no console click. The `clusterID`
 
 == Check that the build finished
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n pstack present-lifecycle-hcp-1
 oc get hostedcluster,nodepool -n clusters
@@ -32,7 +32,7 @@ The Policy reads `Compliant`. The HostedCluster `hcp-1` shows your version, `PRO
 ====
 If the Policy is still NonCompliant, the build is still running or it is stuck. To see how far it has got, read each step's last message, as in module 06:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n local-cluster pstack.present-lifecycle-hcp-1 \
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}\{end}'
@@ -47,7 +47,7 @@ If the step messages stop changing between checks, xref:troubleshooting.adoc[Tro
 
 A hosted cluster is split across two places on the hub. Its control plane runs as ordinary pods in namespace `clusters-hcp-1`. Its workers are OpenShift Virtualization VMs in the same namespace:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get pods -n clusters-hcp-1
 oc get vm -n clusters-hcp-1
@@ -57,7 +57,7 @@ The pods include `etcd`, `kube-apiserver` and the other control plane components
 
 == The cluster joined ACM
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get managedcluster hcp-1 -L clusterID,openshiftVersion
 ----
@@ -72,7 +72,7 @@ In the link:{openshift_console_url}[OpenShift console,window=_blank], ACM's clus
 
 == Its Applications
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io -n openshift-gitops | grep hcp-1
 ----
@@ -110,7 +110,7 @@ include::example$08a/values/clusters/hcp-1.yaml[]
 
 No fleet file lists it. For every cluster, the ApplicationSet adds `values/clusters/<cluster>.yaml` after every layer the fleet file lists, and skips it when the file does not exist. Read the order from one of the cluster's Applications:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io compliance-hcp-1 -n openshift-gitops -o jsonpath='{.spec.source.helm.valueFiles}{"\n"}'
 ----
@@ -128,7 +128,7 @@ This is the pattern for every exception: the shared layer says what most cluster
 
 ACM keeps the copy of each Policy that a cluster applies in the hub namespace named after the cluster, as `pstack.<policy>`:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n hcp-1
 ----
@@ -170,7 +170,7 @@ Other things the hub has are missing here, on purpose. `user-monitoring`, the Pi
 
 HyperShift stored an admin kubeconfig for the new cluster on the hub, in the HostedCluster's namespace. The workstation runs on the hub, so it reaches `hcp-1`'s API server, which listens on an address MetalLB took from `{lb_range}`. Write the kubeconfig to its own file so your `oc` session on the hub stays as it is, and pass it with `--kubeconfig`:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc extract -n clusters secret/hcp-1-admin-kubeconfig --keys=kubeconfig --to=- > ~/hcp-1.kubeconfig
 oc --kubeconfig ~/hcp-1.kubeconfig get nodes
@@ -180,7 +180,7 @@ Two nodes, both `Ready`, both workers: the VMs you listed above. `oc --kubeconfi
 
 Now check what the Policies did there:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc --kubeconfig ~/hcp-1.kubeconfig get csv -n openshift-operators
 oc --kubeconfig ~/hcp-1.kubeconfig get namespace openshift-compliance
@@ -192,7 +192,7 @@ The Pipelines CSV shows `PHASE` `Succeeded`. The second command returns NotFound
 
 The hosted cluster's apps, its console included, get host names under `apps.hcp-1.{openshift_cluster_ingress_domain}`. The hub's router serves them, which is why module 06 had you allow wildcard routes on it. Read the console URL and the `kubeadmin` password:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc --kubeconfig ~/hcp-1.kubeconfig whoami --show-console
 oc extract -n clusters secret/$(oc get hostedcluster hcp-1 -n clusters -o jsonpath='{.status.kubeadminPassword.name}') --to=-
@@ -211,7 +211,7 @@ On `hcp-1`, look for:
 ====
 The pull secret and your SSH public key are in Secret `open-cluster-management/kubevirt-secret`, which you created by hand in module 06, never in Git. The `present-credentials-hcp-1` step of the lifecycle Policy copied them into per-cluster Secrets that HyperShift reads, using an ACM template function that reads a Secret when the Policy is evaluated on the hub:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get secrets -n clusters | grep hcp-1-
 ----

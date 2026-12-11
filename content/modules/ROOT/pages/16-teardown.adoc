@@ -38,7 +38,7 @@ WARNING: Finish xref:15-destroy.adoc[module 15] first, where the hub destroyed `
 
 Check that the hub has no hosted cluster left to destroy:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get hostedclusters -A
 ----
@@ -52,7 +52,7 @@ If it lists `hcp-1`, go back to module 15 and destroy it before you continue.
 
 == Step 1: stop delivery
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc delete applicationset policystack-install -n openshift-gitops --cascade=foreground
 oc delete applicationset policystack policystack-lifecycle -n openshift-gitops
@@ -62,7 +62,7 @@ The order matters. While Application `policystack` exists, self-heal puts back a
 
 After the second command, Argo CD deletes the element and lifecycle Applications, and each one deletes its Policies. Watch the Policies go, both the root Policies in `pstack` and the copies ACM made in `local-cluster`:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io -n openshift-gitops
 oc get policies.policy.open-cluster-management.io -n pstack
@@ -77,7 +77,7 @@ NOTE: `oc delete applicationset ... --cascade=orphan` is not a way to stop Polic
 
 No element in this lab sets `pruneObjectBehavior`, so it keeps ACM's default, `None`. An OperatorPolicy ignores that setting: deleting it never uninstalls the operator. Removing a Policy therefore leaves its objects where they are. Check a few:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get mch -A
 oc get pods -n openshift-user-workload-monitoring
@@ -98,7 +98,7 @@ After the teardown, use Red Hat's uninstall procedure for the product instead, t
 
 == Step 2: remove the rest
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc delete gitopscluster argo-acm-importer-global -n openshift-gitops
 oc delete placement global -n openshift-gitops
@@ -114,7 +114,7 @@ The Teardown section says to skip any object you created yourself before PolicyS
 
 The repository Secret is the one object you created outside `install/`. Argo CD no longer has anything that reads your repository, so delete it too:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc delete secret policystack-repo -n openshift-gitops
 ----

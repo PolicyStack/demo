@@ -13,6 +13,8 @@ ui:
   bundle:
     url: https://github.com/rhpds/rhdp_showroom_theme/releases/download/latest/ui-bundle.zip
     snapshot: true
+  # Run button for the Workstation tab: supplemental-ui/js/lab-run.js
+  supplemental_files: ./supplemental-ui
 
 antora:
   extensions:

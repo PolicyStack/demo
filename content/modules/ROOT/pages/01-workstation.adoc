@@ -13,6 +13,7 @@ Open the *Workstation* tab on the right. It is a bash shell running as `lab-user
 * Your home directory is on a persistent volume. Files and installed tools survive a pod restart.
 * The shell runs inside tmux. Reloading the page or switching tabs re-attaches the same session, so a running command keeps running.
 * Scroll back with the mouse wheel.
+* *Run* on a command in this guide pastes it into this shell and presses Enter, the same as pasting it yourself. Wait for the prompt before you run the next command. If one is still running, for example a watch, stop it with kbd:[Ctrl+C] first.
 
 Nothing in the shell is logged in to the cluster yet. Step 3 does that.
 
@@ -20,7 +21,7 @@ Nothing in the shell is logged in to the cluster yet. Step 3 does that.
 
 On your own machine you would install git and make from your OS packages (`dnf install -y git make` on RHEL). The workstation image ships git, and the lab copied a `make` binary into it. Check both:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git --version
 make --version
@@ -35,7 +36,7 @@ GNU Make 4.4.1
 
 PolicyStack needs git 2.43 or later. Now tell git who you are. Every commit you make in this lab carries this name, and Gitea shows it next to each change. Use your own name if you like:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git config --global user.name "Lab User"
 git config --global user.email lab-user@example.com
@@ -47,7 +48,7 @@ PolicyStack does not ask you to install Python, Helm, the validator or linters b
 
 Install mise and activate it in your shell. These are install.md's commands, with `exec bash` replaced by `source ~/.bashrc` (see below):
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 curl https://mise.run | sh
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
@@ -76,7 +77,7 @@ install.md downloads `oc` into `~/.local/bin`. Skip the download: the workstatio
 
 The lab put your cluster's API URL and administrator account in the workstation's environment, so one command logs you in. No token to copy:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc login -u "$OPENSHIFT_ADMIN_USER" -p "$OPENSHIFT_ADMIN_PASSWORD" "${OPENSHIFT_API_URL:?is empty, log in with a token}"
 ----
@@ -89,7 +90,7 @@ Login successful.
 
 The same user name and password log you in to the link:{openshift_console_url}[OpenShift console,window=_blank]. To read them:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 echo "$OPENSHIFT_ADMIN_USER $OPENSHIFT_ADMIN_PASSWORD"
 ----
@@ -115,7 +116,7 @@ If `oc` says the server uses a certificate signed by an unknown authority and as
 
 Check that you are a cluster administrator, and that `oc` and the cluster are within one minor version:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc auth can-i '*' '*' --all-namespaces
 oc version

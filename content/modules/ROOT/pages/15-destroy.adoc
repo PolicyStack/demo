@@ -39,7 +39,7 @@ Model and details: link:{ps_docs}/concepts/lifecycle/[Cluster lifecycle,window=_
 
 Note what exists now, so you can compare at the end:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get hostedcluster,nodepool -n clusters
 oc get vm -n clusters-hcp-1
@@ -52,7 +52,7 @@ One HostedCluster `hcp-1`, one NodePool `hcp-1-workers`, two VMs, and ManagedClu
 
 Look at the fleet file first. Module 11 left it on `revision: main`:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 git switch -c destroy-hcp-1
@@ -72,7 +72,7 @@ valueFiles:
 
 Add `state: absent` under `hub:` and change nothing else:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 sed -i '/^hub: demo-hub$/a state: absent' fleet/hcp-1.yaml
 git diff
@@ -94,7 +94,7 @@ WARNING: Keep `valueFiles` exactly as it is. The absent Policy finds the cluster
 
 Ship it:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 git add -A && git commit -m "feat: destroy hcp-1"
 ship "feat: destroy hcp-1"
@@ -119,14 +119,14 @@ POLICY055 warns on every PR that destroys, abandons or duplicates a cluster a hu
 
 Watch the Policy until it turns Compliant. Press kbd:[Ctrl+C] to stop watching:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n pstack absent-lifecycle-hcp-1 -w
 ----
 
 In a second terminal window, or after you stop the watch, read where the chain is. ACM's copy of the Policy in the hub's own namespace, `local-cluster`, reports each step with its latest message:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n local-cluster pstack.absent-lifecycle-hcp-1 \
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}\{end}'
@@ -138,14 +138,14 @@ What you see, in order:
 
 . *Detach.* `absent-detached-hcp-1` reports `Waiting for the ManagedCluster to be deleted` until ACM has removed its agent. Then the ManagedCluster goes, and with it the cluster's Day-2 Applications and Policies. These two commands stop listing `hcp-1`, apart from `lifecycle-hcp-1`:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get managedclusters
 oc get applications.argoproj.io -n openshift-gitops | grep hcp-1
 ----
 . *Destroy.* `absent-destroyed-hcp-1` reports `Waiting for HyperShift to delete the NodePools and the control plane`. The worker VMs stop and go, then the control plane pods:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get hostedcluster,nodepool -n clusters
 oc get vm,pods -n clusters-hcp-1
@@ -161,7 +161,7 @@ Run the step command above and read the first step that is not Compliant.
 
 * *`absent-detached-hcp-1` stays NonCompliant* and `oc get managedcluster hcp-1` shows it with a deletion timestamp: the ManagedCluster is stuck Terminating. A hosted cluster's ACM agent runs on the hub as Klusterlet `klusterlet-hcp-1`, and its cleanup waits for `hcp-1` to answer; ACM gives up after 5 minutes of no answer. Check the Klusterlet's finalizers:
 +
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get klusterlet klusterlet-hcp-1 -o jsonpath='{.metadata.finalizers}{"\n"}'
 ----
@@ -177,7 +177,7 @@ Every symptom and fix: link:{ps_docs}/reference/lifecycle/[Lifecycle keys,window
 
 Wait until `absent-lifecycle-hcp-1` is Compliant:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n pstack absent-lifecycle-hcp-1
 ----
@@ -186,7 +186,7 @@ WARNING: Do not delete the fleet file before the Policy is Compliant. Deleting i
 
 Once it is Compliant, delete the file, and `hcp-1`'s own values file from module 08 with it. Leaving the fleet file would keep the absent Policy running, and that Policy would delete again any of its `cleanup` objects that someone re-creates under the same names.
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 cd ~/fleet
 git switch -c remove-hcp-1
@@ -205,7 +205,7 @@ merged PR #...: chore: remove the destroyed hcp-1 (...)
 
 Argo CD deletes Application `lifecycle-hcp-1`, and the absent Policy with it. No Application or Policy names `hcp-1` any more:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io -n openshift-gitops | grep hcp-1
 oc get policies.policy.open-cluster-management.io -A | grep hcp-1
@@ -219,7 +219,7 @@ TIP: To build a new cluster under the same name instead, you would remove `state
 
 Run the commands from the start of this module again:
 
-[source,bash,subs="attributes+"]
+[source,bash,role=execute,subs="attributes+"]
 ----
 oc get hostedcluster,nodepool -n clusters
 oc get namespace clusters-hcp-1
@@ -238,7 +238,7 @@ The destroy deletes what lifecycle created. It never deletes what you created yo
 
 | Secret `kubevirt-secret` in namespace `open-cluster-management` on the hub
 | Destroy never deletes a credential: other clusters may use it
-a| [source,bash]
+a| [source,bash,role=execute]
 ----
 oc delete secret kubevirt-secret -n open-cluster-management
 ----
@@ -250,7 +250,7 @@ Delete only the Secret: the namespace is ACM's.
 
 | `~/.ssh/hcp-1`, `~/.ssh/hcp-1.pub` and `~/hcp-1.kubeconfig` in the workstation
 | You created them in modules 06 and 10
-a| [source,bash]
+a| [source,bash,role=execute]
 ----
 rm ~/.ssh/hcp-1 ~/.ssh/hcp-1.pub ~/hcp-1.kubeconfig
 ----
