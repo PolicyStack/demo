@@ -180,6 +180,7 @@ oc get applications.argoproj.io -n openshift-gitops \
 ----
 NAME                    REVISION
 acm-hcp-1               lab-1
+banner-hcp-1            lab-1
 compliance-hcp-1        lab-1
 gitops-hcp-1            lab-1
 lifecycle-hcp-1         lab-1

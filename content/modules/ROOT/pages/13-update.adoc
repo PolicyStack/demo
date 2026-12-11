@@ -49,7 +49,7 @@ next month, `acm` not at all. One rule orders them: an element is never on a new
 framework always goes first.
 
 Your `values/` and `fleet/` files have no answers file. They are yours, and an update never merges upstream changes
-into them. Everything you wrote in this lab lives there, which is why an update here has nothing of yours to conflict
+into them. Neither has `stack/banner`, the element you wrote in module 09: an update leaves it alone. Everything you wrote in this lab lives there, which is why an update here has nothing of yours to conflict
 with.
 
 IMPORTANT: Never edit an answers file by hand. `_commit` is the base the next update merges against. A wrong value
@@ -286,6 +286,9 @@ Do any `by hand:` or `before the next release:` instruction it prints.
 
 | `new upstream (mise run ps \-- add): ...`
 | Elements this release adds. Not part of this update.
+
+| `untracked (yours): banner`
+| Elements you wrote. An update never touches them.
 |===
 +
 Answer `y`. The output ends with:

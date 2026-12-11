@@ -1,0 +1,23 @@
+stack:
+  banner:
+    enabled: false
+
+    default:
+      remediationAction: enforce
+      severity: low
+
+    # Settings the converters read as `.Config`.
+    config:
+      # Banner text
+      text: "Managed by PolicyStack"
+      # BannerTop, BannerBottom or BannerTopBottom
+      location: BannerTop
+      # Banner background, a CSS color
+      backgroundColor: "#0088ce"
+
+    policies:
+      config:
+        description: "Show a banner on every web console page"
+        templates:
+          banner-instance:
+            description: "ConsoleNotification banner"

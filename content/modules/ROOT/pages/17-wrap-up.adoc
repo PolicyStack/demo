@@ -1,7 +1,7 @@
 = What you did
-:lab-prs: 17
-ifeval::["{ps_start_version}" != "{ps_version}"]
 :lab-prs: 18
+ifeval::["{ps_start_version}" != "{ps_version}"]
+:lab-prs: 19
 endif::[]
 
 You configured two OpenShift clusters, built one of them and destroyed it again, and every change went through Git. This page counts what you typed against what it caused, and lists where to go next.
@@ -50,14 +50,14 @@ Line counts are the lines you wrote or changed in your repository. Files and lin
 | The Compliance Operator and a CIS scan on every lab cluster but `hcp-1`, three Policies reporting the result, and one finding waived with its reason in Git. One 4-line file kept the scan off the hosted cluster.
 
 | xref:09-guardrails.adoc[09]
-| Four deliberate mistakes, none merged
-| 0
-| The validator refused each one, naming the rule and the file and line: POLICY035, POLICY034, POLICY050, POLICY050 with POLICY052. POLICY055 warned twice what the fleet-file edits would do to `hcp-1`.
+| Four deliberate mistakes, none merged. Then `mise run new-element banner`, its `values.yaml`, converter and test case, and `banner` on in `values/environments/lab.yaml`
+| 0 + 4 (+ 48 in `stack/banner/`)
+| The validator refused each mistake, naming the rule and the file and line: POLICY035, POLICY034, POLICY050, POLICY050 with POLICY052. POLICY055 warned twice what the fleet-file edits would do to `hcp-1`. Your own element put a banner in the hub's console, and its test case now runs on every `ship`.
 
 | xref:10-new-cluster.adoc[10]
 | Nothing
 | 0
-| `hcp-1` arrived with Pipelines already configured from `values/environments/lab.yaml`, and without the CIS scan, as `values/clusters/hcp-1.yaml` says.
+| `hcp-1` arrived with Pipelines and your banner already configured from `values/environments/lab.yaml`, and without the CIS scan, as `values/clusters/hcp-1.yaml` says.
 
 | xref:11-change-control.adoc[11]
 | Two tags, `revision:` in `fleet/hcp-1.yaml` four times, `default.severity: high` for `pipelines` in `values/environments/lab.yaml`
@@ -100,7 +100,8 @@ endif::[]
 
 == The totals
 
-* *Six files, 90 lines of YAML, 14 of them written by the launcher.* After module 12 they held the whole configuration of both clusters, including how to build one of them. Not counting the optional steps, you typed or changed 82 lines in {lab-prs} pull requests, and `ship` validated every one before it merged.
+* *Six files, 94 lines of YAML, 14 of them written by the launcher.* After module 12 they held the whole configuration of both clusters, including how to build one of them. Not counting the optional steps, you typed or changed 86 lines in {lab-prs} pull requests, and `ship` validated every one before it merged.
+* *One element of your own, 48 lines in three files.* A converter, its settings and a test case that runs before every merge. PolicyStack treats it like the catalog's elements, and an update never touches it.
 * *One layer, every cluster.* `values/environments/lab.yaml` configured the hub and `hcp-1` together, and a 4-line file of its own kept one element off `hcp-1`. The new cluster needed no step of its own after it joined.
 * *A cluster is a file.* Once 16 lines had prepared the hub to host it, a 7-line fleet file and a 12-line platform layer built a cluster on the hub. One added line destroyed it.
 * *Every change was a commit, checked before the merge.* `git log` holds who changed what, when and why. Run `git log --oneline` in `~/fleet` to read the whole lab back as commits.
@@ -120,7 +121,7 @@ Do it for real on GitHub::
 The steps are the ones you followed here: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md[Installation,window=_blank]. On GitHub you also get what Gitea could not give you in this lab: a Render Diff comment on every PR, plus the required `ci` and `pr-title` checks in place of `ship` and `CODEOWNERS` on `fleet/`, both set up in link:{ps_docs}/reference/ci/#required-checks[Required checks,window=_blank].
 
 Pick more elements::
-The link:https://github.com/PolicyStack/PolicyStack/tree/{ps_start_version}/stack[element catalog,window=_blank] holds every element at `{ps_start_version}`, each with a README that lists its settings. Add one with `mise run ps \-- add <element>` and turn it on in a layer, as you did with Pipelines. To write your own, read link:{ps_docs}/develop/elements/[Writing an element,window=_blank].
+The link:https://github.com/PolicyStack/PolicyStack/tree/{ps_start_version}/stack[element catalog,window=_blank] holds every element at `{ps_start_version}`, each with a README that lists its settings. Add one with `mise run ps \-- add <element>` and turn it on in a layer, as you did with Pipelines. You wrote one in xref:09-guardrails.adoc#_write_your_own_element[module 09]; the full procedure is link:{ps_docs}/develop/elements/[Writing an element,window=_blank].
 
 Read the model::
 * link:{ps_docs}/concepts/overview/[How PolicyStack works,window=_blank]: the repository, what lives on the hub, and how a change reaches a cluster.
@@ -133,5 +134,5 @@ link:https://github.com/PolicyStack/PolicyStack[PolicyStack on GitHub,window=_bl
 
 .What you did
 ****
-No files changed. Across the lab, {lab-prs} pull requests and 90 lines of YAML in six files built, configured and destroyed a cluster, configured the hub, and left every change in `git log`.
+No files changed. Across the lab, {lab-prs} pull requests and 94 lines of YAML in six files built, configured and destroyed a cluster, configured the hub, and left every change in `git log`.
 ****

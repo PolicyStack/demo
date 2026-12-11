@@ -51,7 +51,7 @@ Everything PolicyStack creates lives on the hub. Only ACM changes clusters, thro
 | xref:06-build-a-cluster.adoc[06 Build a cluster] | Turn on OpenShift Virtualization and MetalLB on the hub, then a 7-line fleet file starts building `hcp-1`, a hosted cluster on the hub
 | xref:07-operators.adoc[07 Add operators] | Two lines add OpenShift Pipelines to every lab cluster; five more pin its version on the hub
 | xref:08-compliance.adoc[08 Compliance as code] | Run a CIS scan on every lab cluster but `hcp-1` and waive one rule: 12 lines in two files
-| xref:09-guardrails.adoc[09 Mistakes stop at the PR] | Make four common mistakes and watch the validator refuse each one
+| xref:09-guardrails.adoc[09 Mistakes stop at the PR] | Make four common mistakes and watch the validator refuse each one, then write your own element with a test case
 | xref:10-new-cluster.adoc[10 Meet your new cluster] | Log in to `hcp-1`, already configured from the shared layer, and see what runs where on the hub
 | xref:11-change-control.adoc[11 Roll out a change safely] | Pin a cluster to a tag, roll a change out one cluster at a time, roll it back
 | xref:12-handover.adoc[12 Hand ACM and GitOps to PolicyStack] | Two lines let PolicyStack manage the hub's own operators, without reinstalling them

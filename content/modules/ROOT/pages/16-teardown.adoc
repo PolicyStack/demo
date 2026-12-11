@@ -84,9 +84,10 @@ oc get pods -n openshift-user-workload-monitoring
 oc get csv -n openshift-compliance
 oc get hyperconverged -n openshift-cnv
 oc get metallb,ipaddresspools -n metallb-system
+oc get consolenotification banner
 ----
 
-ACM, user workload monitoring, the Compliance Operator, OpenShift Virtualization and MetalLB with its `hcp` address pool are still running, now unmanaged. With `hcp-1` gone, nothing on the hub uses the last two: no VirtualMachine runs and no Service holds an address from the pool. They stay installed until you remove them. A hand edit to `cluster-monitoring-config` would no longer be reverted. This is deliberate: uninstalling a configuration tool must not take down what it configured. The rules are in https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/concepts/removal.md#what-happens-on-the-managed-cluster[What happens on the managed cluster,window=_blank].
+ACM, user workload monitoring, the Compliance Operator, OpenShift Virtualization and MetalLB with its `hcp` address pool are still running, now unmanaged, and your banner is still in the console. With `hcp-1` gone, nothing on the hub uses the last two: no VirtualMachine runs and no Service holds an address from the pool. They stay installed until you remove them. A hand edit to `cluster-monitoring-config` would no longer be reverted. This is deliberate: uninstalling a configuration tool must not take down what it configured. The rules are in https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/concepts/removal.md#what-happens-on-the-managed-cluster[What happens on the managed cluster,window=_blank].
 
 [%collapsible]
 .Removing an operator as well
@@ -134,7 +135,7 @@ Neither PolicyStack nor the ACM and GitOps operators left a Helm release: module
 |Red Hat products that PolicyStack used and did not own
 
 |What the Policies created
-|User workload monitoring, the Compliance Operator and its scan settings, OpenShift Virtualization, MetalLB and its address pool, the Pipelines operator (unless you uninstalled it in module 14), all running unmanaged
+|User workload monitoring, the Compliance Operator and its scan settings, OpenShift Virtualization, MetalLB and its address pool, the Pipelines operator (unless you uninstalled it in module 14), all running unmanaged, and the console banner
 
 |What hosting `hcp-1` left
 |The wildcard route setting on the hub's IngressController and Secret `kubevirt-secret` in `open-cluster-management`, both set up by hand in module 06. Namespace `clusters`: the destroy in module 15 deleted the Secrets it had copied there and leaves the namespace, which every hosted cluster on a hub shares.

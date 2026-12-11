@@ -118,6 +118,8 @@ jobs:
             git switch -q -c "lab-$n"
             [ "$n" != 06a ] || mise run ps -- add virtualization metallb
             [ "$n" != 07 ] || mise run ps -- add pipelines compliance
+            # Module 09 writes its own element: scaffold first, README after its files, as the guide does.
+            [ "$n" != 09 ] || mise run new-element banner "Web console notification banner"
             [ ! -f "$d/edit.sh" ] || bash -euo pipefail "$d/edit.sh"
             for src in "$d"**/*.yaml; do
               f=${src#"$d"}
@@ -125,9 +127,17 @@ jobs:
               # An indented first line marks a fragment the guide appends with `cat >>`.
               if [ "$(head -c1 "$src")" = " " ]; then render "$src" >> "$f"; else render "$src" > "$f"; fi
             done
+            [ "$n" != 09 ] || mise x -- uv run tools/doc-generator.py --element banner
             git add -A
             git diff --cached --quiet || git commit -qm "lab: examples/$n"
             mise run validate
+            if [ "$n" = 09 ]; then
+              # The README is current, and the guide's test case ran and passed.
+              mise x -- uv run tools/doc-generator.py --check
+              mise run test --element banner | grep '^ok   banner/custom$' > /dev/null
+            fi
+            # The banner stays on for every lab cluster from module 09 on.
+            case $n in 09 | 12 | 14) yq -e '.stack.banner.enabled' values/environments/lab.yaml > /dev/null ;; esac
             # Every module keeps the launcher's guard: PolicyStack never reconciles its own Argo CD.
             yq -e '.stack.gitops.policies.instance.enabled == false and .stack.gitops.policies.link.enabled == false' \
               "values/clusters/$HUB.yaml" > /dev/null

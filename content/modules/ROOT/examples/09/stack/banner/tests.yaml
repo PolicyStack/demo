@@ -1,0 +1,17 @@
+# A layer's text and location reach the banner.
+- name: custom
+  values:
+    stack:
+      banner:
+        config:
+          text: "Lab cluster: changes are reset nightly"
+          location: BannerTopBottom
+  expected:
+    - objectDefinition:
+        apiVersion: console.openshift.io/v1
+        kind: ConsoleNotification
+        metadata:
+          name: banner
+        spec:
+          text: "Lab cluster: changes are reset nightly"
+          location: BannerTopBottom

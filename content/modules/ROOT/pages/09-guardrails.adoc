@@ -1,10 +1,10 @@
 = Mistakes stop at the PR
 
-Every change you shipped so far passed through `mise run validate` first: `ship` runs it and stops when it fails. This module shows what that check is for. You make four mistakes that Argo CD and ACM would accept without complaint, one at a time, and watch the validator reject each one before it leaves your workstation.
+Every change you shipped so far passed through `mise run validate` first: `ship` runs it and stops when it fails. This module shows what that check is for. You make four mistakes that Argo CD and ACM would accept without complaint, one at a time, and watch the validator reject each one before it leaves your workstation. Then you write an element of your own, with a test case the validator runs on every change.
 
 The validator is a Go program that renders every element for every fleet file the way Argo CD will, then checks your files and the rendered Policies against PolicyStack's link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/reference/rules.md[validator rules,window=_blank]. It never talks to a cluster. `mise install` downloaded it as a release binary in xref:02-repository.adoc[module 2], at the version `mise.toml` pins; `tools/validator` in your repository holds only its Makefile, README and CRDs. The validator exists because most PolicyStack mistakes are silent: Helm ignores a key nothing reads, and Argo CD skips a values file that does not exist. Neither reports an error, and the cluster ends up with configuration you did not mean.
 
-`hcp-1` keeps building on the hub in the background, and nothing in this module reaches Gitea or the hub.
+`hcp-1` keeps building on the hub in the background. None of the mistakes reaches Gitea or the hub; the element you write at the end does.
 
 == Start a throwaway branch
 
@@ -25,7 +25,7 @@ ok: no findings
 ...
 ----
 
-On each run, the validator first runs each element's test cases (`stack/*/tests.yaml`), then renders the fleet. After every mistake you will put the file back with `git checkout \-- .`, which discards uncommitted edits to tracked files.
+On each run, the validator first runs each element's test cases (`stack/*/tests.yaml`), then renders the fleet. You write one in <<_write_your_own_element>>. After every mistake you will put the file back with `git checkout \-- .`, which discards uncommitted edits to tracked files.
 
 == Mistake 1: a typo in a shared layer
 
@@ -230,6 +230,199 @@ Deleted branch mistakes (was ...).
 
 NOTE: On GitHub, the same validator runs in the `validate` job of the CI workflow on every PR, and `ci` is a required check in the repository's ruleset (link:{ps_docs}/reference/ci/#required-checks[Required checks,window=_blank]). A PR with any of these four mistakes fails with the same errors and cannot merge. Without a ruleset, a red PR still merges, so add one. In this lab, `ship` plays that role: it runs the validator before it pushes, and a red result stops it before anything reaches Gitea.
 
+== Write your own element
+
+Every element so far came from PolicyStack's catalog. An element is a small Helm chart in `stack/<element>/` that renders only ACM Policies, and you can write your own in the same shape. This one puts a banner across the top of the web console on every lab cluster: one ConfigurationPolicy that keeps a `ConsoleNotification` on the cluster.
+
+It is a teaching example. For banners in a real fleet, the catalog's `api-hardening` element has a `consoleBanners` setting that also checks its input.
+
+=== Create it
+
+[source,bash,role=execute,subs="attributes+"]
+----
+cd ~/fleet
+git switch -c banner
+mise run new-element banner "Web console notification banner"
+----
+
+[source,text]
+----
+...
+Created stack/banner, values key stack.banner. Next steps: https://policystk.io/develop/elements/#workflow
+----
+
+`new-element` copies `tools/sample-element`, PolicyStack's template for an element, to `stack/banner/` and renames it:
+
+* `Chart.yaml` and `templates/policy.yaml` make the directory a chart that renders Policies. Leave them as they are.
+* `values.yaml` says which Policies the element renders, and holds the settings a layer can change.
+* `converters/<policy>/<template>.yaml` holds the manifests each ConfigurationPolicy keeps on the cluster.
+* `README.md` is generated from `values.yaml`.
+
+The sample installs an operator and then configures it. A banner needs no operator, so delete the sample converters and replace `values.yaml`:
+
+[source,bash,role=execute,subs="attributes+"]
+----
+include::example$09/edit.sh[]
+cat > stack/banner/values.yaml <<'EOF'
+include::example$09/stack/banner/values.yaml[]
+EOF
+----
+
+* `enabled: false`: like every element, it does nothing until a layer turns it on.
+* `default.remediationAction: enforce`: ACM creates the banner and puts it back if someone changes it. The sample's `inform` would only report.
+* `config`: the settings, with working defaults. A layer may set only keys listed here: POLICY035, the rule from mistake 1, rejects any other. The comment above each key becomes its row in the README.
+* `policies.config.templates.banner-instance`: one Policy, `config-banner-<cluster>`, with one ConfigurationPolicy, `config-banner-instance`, rendered from `converters/config/banner-instance.yaml`.
+
+Now the converter. It is a Helm template of a plain manifest, and `.Config` holds `config` after every layer has been merged:
+
+[source,bash,role=execute]
+----
+cat > stack/banner/converters/config/banner-instance.yaml <<'EOF'
+include::example$09/stack/banner/converters/config/banner-instance.yaml[]
+EOF
+----
+
+`preview` turns the element on for the run, the same as for `pipelines` above:
+
+[source,bash,role=execute,subs="attributes+"]
+----
+mise run preview banner --cluster {hub}
+----
+
+[source,text]
+----
+...
+ok: no findings
+==> /tmp/tmp.../hubs/demo-hub/banner.evaluated.yaml <==
+---
+# config-banner-instance (musthave)
+apiVersion: console.openshift.io/v1
+kind: ConsoleNotification
+metadata:
+  name: banner
+spec:
+  backgroundColor: '#0088ce'
+  location: BannerTop
+  text: Managed by PolicyStack
+...
+----
+
+=== Test it
+
+Tests have no switch: when `stack/<element>/tests.yaml` exists, `mise run validate` runs its cases before it renders the fleet, so `ship` runs them on every change from then on, and a failing case stops the ship. `mise run test` runs the cases alone.
+
+[source,bash,role=execute,subs="attributes+"]
+----
+cat > stack/banner/tests.yaml <<'EOF'
+include::example$09/stack/banner/tests.yaml[]
+EOF
+mise run test --element banner
+----
+
+[source,text]
+----
+...
+ok   banner/custom
+1 passed, 0 failed
+----
+
+A case renders only this element, from its own `values.yaml` plus the case's `values`, never your layers, so it gives the same result in every repository. `expected` lists objects the element must hand ACM, with at least the fields shown; `absent` (not used here) lists objects it must not mention. A case checks the instructions the element gives ACM, not the cluster. To write `expected` for a new case, leave it out and run `mise run test --element banner --print`: the case fails and prints every object the element hands ACM, ready to copy. The link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/develop/elements.md#tests[Tests,window=_blank] section of the element guide has the other keys, including `cluster` for objects that ACM templates look up.
+
+.Watch the case catch a mistake (optional)
+[%collapsible]
+====
+Make the converter ignore the `location` setting, as an edit by someone else might:
+
+[source,bash,role=execute]
+----
+sed -i 's/{{ .Config.location }}/BannerTop/' stack/banner/converters/config/banner-instance.yaml
+mise run test --element banner
+----
+
+[source,text]
+----
+...
+FAIL banner/custom
+error TEST [banner/custom] ConsoleNotification banner (musthave): .spec.location: got "BannerTop", want "BannerTopBottom"
+    at /home/lab-user/fleet/stack/banner/tests.yaml:10
+
+1 error(s), 0 warning(s)
+0 passed, 1 failed
+...
+----
+
+`ship` would have stopped here. Put the line back and check:
+
+[source,bash,role=execute]
+----
+sed -i 's/location: BannerTop$/location: {{ .Config.location }}/' stack/banner/converters/config/banner-instance.yaml
+mise run test --element banner
+----
+====
+
+The README still describes the sample. Regenerate it after every change to `values.yaml`:
+
+[source,bash,role=execute,subs="attributes+"]
+----
+uv run tools/doc-generator.py --element banner
+----
+
+[source,text]
+----
+updated stack/banner/README.md
+----
+
+`ship` does not check the README. On GitHub, the `lint` job of the CI workflow fails a PR whose README is stale.
+
+=== Turn it on
+
+Turn it on in the layer every lab cluster reads, in the same PR as the element: on `main` without `stack/banner`, the layer's new key would fail POLICY035.
+
+[source,bash,role=execute,subs="attributes+"]
+----
+cat >> values/environments/lab.yaml <<'EOF'
+include::example$09/values/environments/lab.yaml[]
+EOF
+git add -A && git commit -m "feat: add a console banner element for every lab cluster"
+ship "feat: add a console banner element for every lab cluster"
+----
+
+[source,text]
+----
+ok   banner/custom
+...
+ok: no findings
+...
+merged PR #...: feat: add a console banner element for every lab cluster (...)
+----
+
+`text` in the layer overrides the element's default; `location` and `backgroundColor` keep theirs. `ship` already asked Argo CD to read the merge. The ApplicationSet creates `banner-{hub}` for the new directory, and its Policy enforces the banner. Watch it until it is Compliant, then press kbd:[Ctrl+C]:
+
+[source,bash,role=execute,subs="attributes+"]
+----
+oc get policies.policy.open-cluster-management.io -n pstack -w | grep --line-buffered banner
+----
+
+[source,text,subs="attributes+"]
+----
+config-banner-{hub}   enforce   NonCompliant   ...
+config-banner-{hub}   enforce   Compliant      ...
+----
+
+If `hcp-1` has already joined the hub, `config-banner-hcp-1` is listed too. Read the banner back from the hub:
+
+[source,bash,role=execute,subs="attributes+"]
+----
+oc get consolenotification banner -o jsonpath='{.spec.text}{"\n"}'
+----
+
+[source,text]
+----
+Lab cluster managed by PolicyStack: change it in Git
+----
+
+Reload the link:{openshift_console_url}[OpenShift console,window=_blank]: the banner is across the top of every page. `hcp-1` gets the same banner when it joins; you see it there in the next module.
+
 .What you did
 ****
 [cols="2,1,3"]
@@ -243,9 +436,17 @@ NOTE: On GitHub, the same validator runs in the `validate` job of the CI workflo
 |`fleet/hcp-1.yaml`
 |1, twice, reverted
 |POLICY050 caught a hub that does not exist, and POLICY055 warned that the edit would abandon `hcp-1`; POLICY050 and POLICY052 caught a values file that does not exist, and POLICY055 warned that the edit would drop the worker NodePool.
+
+|`stack/banner/`
+|48 in 3 files
+|Your own element: `values.yaml`, one converter and one test case, which `ship` now runs on every change.
+
+|`values/environments/lab.yaml`
+|4
+|The banner on every lab cluster.
 |===
 
-Four one-line mistakes, stopped on your workstation, each with the file to fix. Without the check, two would have changed clusters with no error, one would have left `hcp-1` running on the hub with no hub in charge of it, and one would have stuck the lifecycle Application in `ComparisonError`. Nothing reached Gitea.
+Four one-line mistakes, stopped on your workstation, each with the file to fix. Without the check, two would have changed clusters with no error, one would have left `hcp-1` running on the hub with no hub in charge of it, and one would have stuck the lifecycle Application in `ComparisonError`. None of them reached Gitea. Then one PR added an element of your own and turned it on for every lab cluster.
 ****
 
 Next: xref:10-new-cluster.adoc[Meet your new cluster].

@@ -1,0 +1,8 @@
+apiVersion: console.openshift.io/v1
+kind: ConsoleNotification
+metadata:
+  name: banner
+spec:
+  text: {{ .Config.text | quote }}
+  location: {{ .Config.location }}
+  backgroundColor: {{ .Config.backgroundColor | quote }}
