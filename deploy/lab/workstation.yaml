@@ -54,8 +54,8 @@ spec:
       labels:
         app: workstation
     spec:
-      # The pod has no service account token. Secret cluster-admin (deploy/bootstrap, when the order
-      # injects it) puts the order's cluster administrator in the environment for module 1's oc login.
+      # The pod has no service account token. Secret cluster-admin (deploy/bootstrap) puts the order's
+      # cluster administrator in the environment for module 1's oc login, and the Gitea password for ship.
       automountServiceAccountToken: false
       initContainers:
         # The terminal image has no make, which mise run validate needs. make links only libc.
@@ -93,7 +93,6 @@ spec:
           envFrom:
             - secretRef:
                 name: cluster-admin
-                optional: true
           ports:
             - containerPort: 7681
           readinessProbe:

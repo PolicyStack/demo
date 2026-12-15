@@ -1,25 +1,12 @@
 = Your workstation
 
-Every PolicyStack change starts on a workstation: you edit files in your repository's clone, check them, and send them to Git. This module prepares the workstation the same way the installation guide prepares any Linux machine: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md#your-workstation[install.md, Your workstation,window=_blank], steps 1 to 3. You need three things:
+This module prepares the lab environment, not PolicyStack. On a real hub you do this once on your own machine and use a Git host such as GitHub. Here you set up the Workstation tab: git, mise and `oc`, then the lab's Git server, Gitea.
 
-* *git and make*, with a git identity. The launcher commits under your name, and `mise run validate` runs through make.
-* *mise*, which installs every other tool at the versions the PolicyStack release pins.
-* *oc*, logged in to the cluster as a cluster administrator.
+Run every command in the *Workstation* tab.
 
-== The workstation tab
+== Step 1: git and make
 
-Open the *Workstation* tab on the right. It is a bash shell running as `lab-user` in a pod on this cluster.
-
-* Your home directory is on a persistent volume. Files and installed tools survive a pod restart.
-* The shell runs inside tmux. Reloading the page or switching tabs re-attaches the same session, so a running command keeps running.
-* Scroll back with the mouse wheel.
-* *Run* on a command in this guide pastes it into this shell and presses Enter, the same as pasting it yourself. Wait for the prompt before you run the next command. If one is still running, for example a watch, stop it with kbd:[Ctrl+C] first.
-
-Nothing in the shell is logged in to the cluster yet. Step 3 does that.
-
-== Step 1: git and make, and your git identity
-
-On your own machine you would install git and make from your OS packages (`dnf install -y git make` on RHEL). The workstation image ships git, and the lab copied a `make` binary into it. Check both:
+The workstation ships git and make. Check both:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -27,6 +14,7 @@ git --version
 make --version
 ----
 
+.Expected output
 [source,text]
 ----
 git version 2.52.0
@@ -34,7 +22,7 @@ GNU Make 4.4.1
 ...
 ----
 
-PolicyStack needs git 2.43 or later. Now tell git who you are. Every commit you make in this lab carries this name, and Gitea shows it next to each change. Use your own name if you like:
+PolicyStack needs git 2.43 or later. Tell git who you are; every commit you make carries this name. Use your own if you like:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -44,9 +32,7 @@ git config --global user.email lab-user@example.com
 
 == Step 2: mise
 
-PolicyStack does not ask you to install Python, Helm, the validator or linters by hand. Each release has a `mise.toml` that pins them, and mise installs exactly those versions: uv and Python for the launcher, Helm for the install chart, the validator binary for `mise run validate`, and prek and gitleaks for the lint checks CI runs. You get the same tools CI uses, and moving to a new release moves the tools with it.
-
-Install mise and activate it in your shell. These are install.md's commands, with `exec bash` replaced by `source ~/.bashrc` (see below):
+mise installs every other tool PolicyStack needs, at the versions each PolicyStack release pins. Install it and turn it on in your shell:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -57,6 +43,7 @@ source ~/.bashrc
 mise --version
 ----
 
+.Expected output
 [source,text]
 ----
 ...
@@ -65,54 +52,27 @@ mise: installed successfully to /home/lab-user/.local/bin/mise
 ... linux-x64 (...)
 ----
 
-The installer prints its own hint to add an `eval` line to `~/.bashrc`. Skip it: the two `echo` lines above already did that. `source ~/.bashrc` reads the new lines into the shell you are in. install.md uses `exec bash`, which starts a new shell instead. In this terminal that drops the rest of a pasted block: the shell has already read the whole paste, and `exec` discards the lines it has not run yet.
+NOTE: The installer prints a hint to add an `eval` line to `~/.bashrc`. Ignore it: the commands above already did that.
 
-The `eval` line is what makes mise useful. Whenever your shell is inside a repository that has a `mise.toml`, mise puts that release's tools first on your `PATH`. In `~/fleet`, `helm` will run the Helm version your PolicyStack release pins.
+== Step 3: Log in to the hub
 
-NOTE: The image's `~/.bashrc` already puts `~/.local/bin` on `PATH`, so the first `echo` adds a duplicate entry here. It does no harm, and on your own machine you need it.
-
-== Step 3: oc, logged in to the cluster
-
-install.md downloads `oc` into `~/.local/bin`. Skip the download: the workstation image ships `oc` 4.20, and `oc` supports a cluster one minor version either side of its own.
-
-The lab put your cluster's API URL and administrator account in the workstation's environment, so one command logs you in. No token to copy:
+The lab put the hub's API URL and administrator account in the workstation's environment, so one command logs you in:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
-oc login -u "$OPENSHIFT_ADMIN_USER" -p "$OPENSHIFT_ADMIN_PASSWORD" "${OPENSHIFT_API_URL:?is empty, log in with a token}"
+oc login -u "$OPENSHIFT_ADMIN_USER" -p "$OPENSHIFT_ADMIN_PASSWORD" "$OPENSHIFT_API_URL"
 ----
 
+.Expected output
 [source,text]
 ----
 Login successful.
 ...
 ----
 
-The same user name and password log you in to the link:{openshift_console_url}[OpenShift console,window=_blank]. To read them:
+If `oc` asks whether to use insecure connections, answer `y`.
 
-[source,bash,role=execute,subs="attributes+"]
-----
-echo "$OPENSHIFT_ADMIN_USER $OPENSHIFT_ADMIN_PASSWORD"
-----
-
-.If bash answers `OPENSHIFT_API_URL: is empty, log in with a token`
-[%collapsible]
-====
-Your order did not pass the administrator account to the lab, so the variables are empty. Log in with a token from the web console instead:
-
-. Open the link:{openshift_console_url}[OpenShift console,window=_blank] and log in with the cluster credentials from your lab order's details page in the Red Hat Demo Platform.
-. Open the user menu at the top right (your user name) and choose *Copy login command*. A new browser tab opens; log in again if it asks.
-. Choose *Display Token*.
-. Copy the command under *Log in with this token*. It looks like this:
-+
-[source,bash,subs="attributes+"]
-----
-oc login --token=sha256~... --server=https://api....:6443
-----
-. Paste it into the Workstation tab and press Enter.
-====
-
-If `oc` says the server uses a certificate signed by an unknown authority and asks whether to use insecure connections, answer `y`.
+The same account logs you in to the OpenShift console and Argo CD. The Welcome page lists it under *Credentials*.
 
 Check that you are a cluster administrator, and that `oc` and the cluster are within one minor version:
 
@@ -122,6 +82,7 @@ oc auth can-i '*' '*' --all-namespaces
 oc version
 ----
 
+.Expected output
 [source,text]
 ----
 yes
@@ -131,32 +92,111 @@ Server Version: ...
 Kubernetes Version: ...
 ----
 
-`yes` means you can create and change anything on the cluster. Installing ACM and PolicyStack needs that.
+TIP: The login session usually expires after 24 hours. If `oc` later answers `Unauthorized`, run the same `oc login` command again. Your files and tools stay where they are.
 
-install.md ends step 3 with `oc get managedclusters -l local-cluster=true`. Skip it for now. That command applies to a hub that already runs Red Hat Advanced Cluster Management (ACM), and this cluster has none yet. xref:03-install.adoc[Install ACM and PolicyStack] installs ACM, which creates `local-cluster`: the hub's record of itself as a managed cluster. From then on this cluster is your hub, `{hub}`.
+== Step 4: Give git your Gitea password
 
-TIP: The login session usually expires after 24 hours. If `oc` later answers `Unauthorized`, run the same `oc login` command again. Your files and tools stay where they are. See xref:troubleshooting.adoc[Troubleshooting].
+The lab's Git server is Gitea, with the user `{gitea_user}`. Its password is already in your environment as `GITEA_PASSWORD`. Save it for git so `git push` never prompts:
+
+[source,bash,role=execute,subs="attributes+"]
+----
+git config --global credential.helper store
+echo "http://{gitea_user}:$GITEA_PASSWORD@gitea.gitea.svc:3000" > ~/.git-credentials
+chmod 600 ~/.git-credentials
+----
+
+== Step 5: Create the empty repository
+
+Create a private repository named `fleet` through Gitea's API:
+
+[source,bash,role=execute,subs="attributes+"]
+----
+curl -fsS -u "{gitea_user}:$GITEA_PASSWORD" -H 'Content-Type: application/json' \
+  -d '{"name":"fleet","private":true}' http://gitea.gitea.svc:3000/api/v1/user/repos \
+  | jq '{full_name, private}'
+----
+
+.Expected output
+[source,text]
+----
+{
+  "full_name": "lab-user/fleet",
+  "private": true
+}
+----
+
+Open link:{gitea_url}[Gitea,window=_blank] and sign in as `{gitea_user}` with the password from the Welcome page's *Credentials* table. The `fleet` repository is there and empty. It is private, so Argo CD needs a token to read it. You create that token later.
+
+NOTE: Your first instinct may be to open `http://gitea.gitea.svc:3000` in the browser. That address only works inside the cluster, where the workstation and Argo CD run. In the browser use the Route, {gitea_url}.
+
+== Step 6: Add the `ship` command
+
+This lab's Gitea has no CI and no pipelines, so the `ship` command stands in for opening a pull request, waiting for the CI check and merging it. Append it to `~/.bashrc`:
+
+[source,bash,role=execute,subs="attributes+"]
+----
+cat >> ~/.bashrc <<'EOF'
+include::example$02/ship.bash[]
+EOF
+source ~/.bashrc
+type ship | head -1
+----
+
+.Expected output
+[source,text]
+----
+ship is a function
+----
+
+Every change in this lab follows the same four steps: branch, edit, commit, `ship`.
+
+.Example only: do not run
+[source,bash,subs="attributes+"]
+----
+git switch -c <branch>
+# edit files
+git add -A && git commit -m "<conventional commit>"
+ship "<conventional commit>"
+----
+
+WARNING: If `ship` stops after the push with `ship: no pull request created` or `ship: PR #<number> not merged`, the change did not reach `main` and you are still on your branch. See xref:troubleshooting.adoc#ship-not-merged[`ship` stopped with `no pull request created` or `not merged`].
+
+.Your repository is on Gitea, not GitHub
+[%collapsible]
+====
+Argo CD reads any Git server, so everything PolicyStack does on the cluster is the same as with GitHub. What you lose is GitHub's review layer:
+
+* *No required checks.* The CI files in `.github/workflows/` never run here. `ship` runs the validator, but only because you use it.
+* *No Render Diff comment.* On GitHub every pull request shows the Policies each cluster gains, loses or changes.
+* *No rulesets or CODEOWNERS.* Nothing stops a direct push to `main`.
+
+On a real hub, host the repository where you can enforce these rules before you manage a production cluster with it. Anyone who can push to it controls every cluster it manages.
+====
 
 .What you did
 ****
-[cols="2,1,3"]
+[cols="2,1,3",options="header"]
 |===
-|Changed |Lines |Result
+| File | Lines | Result
 
-|`~/.gitconfig`
-|2 settings
-|Your commits carry your name.
+| `~/.gitconfig`
+| 3 settings
+| Your commits carry your name, and `git` sends your Gitea password.
 
-|`~/.bashrc`
-|2
-|mise is on `PATH` and activates per repository.
+| `~/.bashrc`
+| 25
+| mise and the `ship` command in every shell.
 
-|`~/.kube/config`
-|written by `oc login`
-|`oc` acts as a cluster administrator.
+| `~/.git-credentials`
+| 1
+| `git push` to Gitea without a prompt.
+
+| `~/.kube/config`
+| written by `oc login`
+| `oc` acts as a cluster administrator.
 |===
 
-You installed one tool, mise. It will fetch everything else PolicyStack needs, at the versions the release pins. Nothing changed on the cluster.
+On Gitea you created the empty `fleet` repository. Nothing changed on the cluster.
 ****
 
 Next: xref:02-repository.adoc[Create your repository].

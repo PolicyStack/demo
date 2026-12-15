@@ -1,22 +1,6 @@
 = Meet your new cluster
 
-In xref:06-build-a-cluster.adoc[Build a cluster] you merged two PRs: the first prepared the hub, the second started it building `hcp-1` as a hosted cluster on its own OpenShift Virtualization. Since then you added Pipelines, a CIS scan and your own banner element to `values/environments/lab.yaml`, turned the scan off for `hcp-1` in its own values file, and waived a rule. You never edited `fleet/hcp-1.yaml` again.
-
-This module checks what the hub did with those changes: the cluster is built, it joined ACM, and it runs what `lab.yaml` asks for, minus what `values/clusters/hcp-1.yaml` turns off. You change nothing here; you only look.
-
-Do this module once the build has finished.
-
-== How a built cluster gets its configuration
-
-The cluster's fleet file does two jobs. Application `lifecycle-hcp-1` reads its `hub`, `version` and `install` keys to build the cluster. Once the cluster exists, the same file gives it Day-2 configuration (the element Policies that configure a running cluster), exactly as it does for the hub:
-
-. Policy `present-lifecycle-hcp-1` turns Compliant when HyperShift reports the control plane and every NodePool at the fleet file's `version`.
-. ACM's hypershift-addon imports the hosted cluster on its own: it creates ManagedCluster `hcp-1` and runs the cluster's ACM agent, the klusterlet, on the hub. PolicyStack creates no ManagedCluster for a hosted cluster. Once the cluster reports in, ACM labels it with its `clusterID`.
-. The GitOpsCluster from the PolicyStack install chart writes an Argo CD cluster secret for it. That secret is only an entry in the ApplicationSets' list of clusters: Argo CD never connects to `hcp-1`.
-. ApplicationSet `policystack` pairs that secret with `fleet/hcp-1.yaml` and creates one Application per directory under `stack/`, named `<element>-hcp-1`, rendered with the fleet file's `valueFiles` and then `values/clusters/hcp-1.yaml`.
-. Each Application writes Policies into namespace `pstack` on the hub. ACM copies them into namespace `hcp-1` on the hub, and ACM's agents for `hcp-1` apply them to the cluster.
-
-Steps 2 to 5 involve no command, no script and no console click. The `clusterID` label in step 2 is the gate: a cluster that is still building has no `clusterID`, so it gets no Day-2 Applications.
+The hub built `hcp-1` from `fleet/hcp-1.yaml`, the file you wrote in module 06 and never edited again. Since then you added Pipelines, a CIS scan and your banner to `values/environments/lab.yaml`, and turned the scan off for `hcp-1` alone. This module checks that the hub built the cluster and configured it from those files. You change nothing here; you only look.
 
 == Check that the build finished
 
@@ -26,11 +10,11 @@ oc get policies.policy.open-cluster-management.io -n pstack present-lifecycle-hc
 oc get hostedcluster,nodepool -n clusters
 ----
 
-The Policy reads `Compliant`. The HostedCluster `hcp-1` shows your version, `PROGRESS` `Completed` and `AVAILABLE` `True`. The NodePool `hcp-1-workers` reports 2 current nodes at the same version.
+The Policy reads `Compliant`. HostedCluster `hcp-1` shows your version, `PROGRESS` `Completed` and `AVAILABLE` `True`. NodePool `hcp-1-workers` has 2 current nodes at the same version.
 
 [IMPORTANT]
 ====
-If the Policy is still NonCompliant, the build is still running or it is stuck. To see how far it has got, read each step's last message, as in module 06:
+If the Policy is still `NonCompliant`, the build is still running or it is stuck. Read the last message of each build step:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -38,14 +22,14 @@ oc get policies.policy.open-cluster-management.io -n local-cluster pstack.presen
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}\{end}'
 ----
 
-`present-ready-hcp-1` with `Waiting for the control plane and every NodePool to reach version` means HyperShift is still working. Only modules 11, 14 and 15 need `hcp-1`. While it finishes, do xref:12-handover.adoc[Hand ACM and GitOps to PolicyStack] and xref:13-update.adoc[Keep PolicyStack current], then come back to this module and xref:11-change-control.adoc[Roll out a change safely], and continue with module 14.
+`present-ready-hcp-1` with `Waiting for the control plane and every NodePool to reach version` means HyperShift is still working. Do not wait for it. Modules 12 and 13 do not need `hcp-1`: do them now, come back to this module, then do module 11 and continue with module 14.
 
-If the step messages stop changing between checks, xref:troubleshooting.adoc[Troubleshooting] has the checks.
+If the messages stop changing between checks, see xref:troubleshooting.adoc[Troubleshooting].
 ====
 
 == What runs where
 
-A hosted cluster is split across two places on the hub. Its control plane runs as ordinary pods in namespace `clusters-hcp-1`. Its workers are OpenShift Virtualization VMs in the same namespace:
+A hosted cluster lives on the hub. Its control plane runs as pods in namespace `clusters-hcp-1`, and its workers are OpenShift Virtualization VMs in the same namespace:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -53,22 +37,24 @@ oc get pods -n clusters-hcp-1
 oc get vm -n clusters-hcp-1
 ----
 
-The pods include `etcd`, `kube-apiserver` and the other control plane components, one copy of each because `values/platforms/kubevirt.yaml` sets `controllerAvailabilityPolicy: SingleReplica`. The two VMs are the NodePool's workers, both `Running`. `hcp-1` has no control plane nodes of its own.
+You see `etcd`, `kube-apiserver` and the other control plane pods, one copy each, as `values/platforms/kubevirt.yaml` asks. The two VMs are the workers, both `Running`. `hcp-1` has no control plane nodes of its own.
 
 == The cluster joined ACM
+
+ACM imported `hcp-1` by itself once the build finished:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
 oc get managedcluster hcp-1 -L clusterID,openshiftVersion
 ----
 
-Look for three things:
+Check three columns:
 
-* `JOINED` and `AVAILABLE` are both `True`: ACM's agent for `hcp-1` reports to the hub.
-* `CLUSTERID` holds a value: the Day-2 ApplicationSet now selects the cluster.
-* `OPENSHIFTVERSION` is the `version` from your fleet file, the version you read from the hub in module 06.
+* `JOINED` and `AVAILABLE` are `True`: ACM's agent for `hcp-1` reports to the hub.
+* `CLUSTERID` has a value. PolicyStack waits for it: a cluster without a `clusterID` gets no element Applications.
+* `OPENSHIFTVERSION` is the `version` in your fleet file.
 
-In the link:{openshift_console_url}[OpenShift console,window=_blank], ACM's cluster list (Infrastructure > Clusters) shows `hcp-1` beside `local-cluster`, the hub.
+In the link:{openshift_console_url}[OpenShift console,window=_blank], Infrastructure > Clusters lists `hcp-1` next to `local-cluster`, the hub.
 
 == Its Applications
 
@@ -77,6 +63,7 @@ In the link:{openshift_console_url}[OpenShift console,window=_blank], ACM's clus
 oc get applications.argoproj.io -n openshift-gitops | grep hcp-1
 ----
 
+.Expected output
 [source,text]
 ----
 acm-hcp-1               ...
@@ -91,17 +78,15 @@ user-monitoring-hcp-1   ...
 virtualization-hcp-1    ...
 ----
 
-`lifecycle-hcp-1` comes from the second ApplicationSet, `policystack-lifecycle`; it built the cluster and stays to keep it. The other nine are one per directory under `stack/`, the same nine the hub has. Every element gets an Application whether it is on or not. Six of them render nothing here. `acm` and `gitops` are not on for any cluster yet (module 12 turns them on for the hub only), `user-monitoring`, `virtualization` and `metallb` are on in `values/clusters/{hub}.yaml` only, and `compliance` is off for `hcp-1` (next section).
+`lifecycle-hcp-1` built the cluster and stays to maintain it. The other nine are one per element, the same nine the hub has. Every element gets an Application whether it is on or not; one that is off renders nothing. Six render nothing here: `acm`, `gitops`, `user-monitoring`, `virtualization` and `metallb` are turned on, if at all, only in `values/clusters/{hub}.yaml`, and `compliance` is off for `hcp-1` (next section).
 
-Argo CD's health column is its summary of the Policies' compliance: Healthy when every Policy is Compliant, Degraded when one is NonCompliant or Pending. `pipelines-hcp-1` turns Healthy once the operator is installed.
+An Application is Healthy when all its Policies are Compliant. `pipelines-hcp-1` turns Healthy once the operator is installed. In the link:{argocd_url}[Argo CD UI,window=_blank], filter on `hcp-1` to see them side by side.
 
-TIP: If the cluster has joined but no `<element>-hcp-1` Application is listed yet, the ApplicationSet has not re-read its clusters since `hcp-1` joined. Your last `ship` refreshed it before that, so it does not help here. The ApplicationSet re-reads them at its next poll. If you do not want to wait, ask Argo CD to refresh it now (an Argo CD feature, not a PolicyStack one): `oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite`
-
-The link:{argocd_url}[Argo CD UI,window=_blank] shows the same Applications. Filter on `hcp-1` to see them next to each other.
+TIP: If `hcp-1` has joined but none of its Applications exist yet, the ApplicationSet has not re-read its cluster list. It does at its next poll, or right away after `oc annotate applicationset policystack -n openshift-gitops argocd.argoproj.io/application-set-refresh=true --overwrite`.
 
 == Why compliance is off here
 
-`lab.yaml` turns `compliance` on for every lab cluster, yet `compliance-hcp-1` renders nothing. In module 08 you wrote this file in the same PR:
+`lab.yaml` turns `compliance` on for every lab cluster, yet `compliance-hcp-1` renders nothing. In module 08 you wrote this file:
 
 .values/clusters/hcp-1.yaml
 [source,yaml]
@@ -109,31 +94,33 @@ The link:{argocd_url}[Argo CD UI,window=_blank] shows the same Applications. Fil
 include::example$08a/values/clusters/hcp-1.yaml[]
 ----
 
-No fleet file lists it. For every cluster, the ApplicationSet adds `values/clusters/<cluster>.yaml` after every layer the fleet file lists, and skips it when the file does not exist. Read the order from one of the cluster's Applications:
+No fleet file lists it. Every cluster reads `values/clusters/<cluster>.yaml` last, if the file exists. Print the order of one Application's values files:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io compliance-hcp-1 -n openshift-gitops -o jsonpath='{.spec.source.helm.valueFiles}{"\n"}'
 ----
 
+.Expected output
 [source,text]
 ----
 ["values.yaml","../../values.yaml","../../values/environments/lab.yaml","../../values/platforms/kubevirt.yaml","../../values/clusters/hcp-1.yaml"]
 ----
 
-The element's own defaults first, then the repository-wide `values.yaml`, then the two layers from `fleet/hcp-1.yaml`, then the cluster's own file. A later file wins over an earlier one for the same key, so `enabled: false` in the last file beats `enabled: true` in `lab.yaml`. Everything else in `lab.yaml`, Pipelines included, still reaches `hcp-1`.
+The element's defaults, the repository-wide `values.yaml`, the two layers from `fleet/hcp-1.yaml`, then the cluster's own file. A later file wins, so `enabled: false` in the last file beats `enabled: true` in `lab.yaml`. Everything else in `lab.yaml` still reaches `hcp-1`.
 
-This is the pattern for every exception: the shared layer says what most clusters get, and one short file per cluster says where that one differs. Here the reason is technical. The `compliance` element at {ps_start_version} does not set the options the Compliance Operator needs on a hosted cluster, so its scan cannot run there.
+This is the pattern for every exception: the shared layer says what most clusters get, and one short file says where a cluster differs. Here the reason is technical: the `compliance` element at {ps_start_version} cannot run its scan on a hosted cluster.
 
 == Its Policies
 
-ACM keeps the copy of each Policy that a cluster applies in the hub namespace named after the cluster, as `pstack.<policy>`:
+ACM keeps the copy of each Policy a cluster applies in the hub namespace named after that cluster:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n hcp-1
 ----
 
+.Expected output
 [source,text]
 ----
 NAME                             REMEDIATION ACTION   COMPLIANCE STATE   AGE
@@ -143,38 +130,13 @@ pstack.install-pipelines-hcp-1   enforce              ...
 pstack.upgrade-upgrade-hcp-1     enforce              ...
 ----
 
-Each one traces back to a line you already wrote:
+`install-pipelines-hcp-1` and `config-banner-hcp-1` come from `lab.yaml`; they turn Compliant once Pipelines is installed and the banner exists. The two `upgrade` Policies come from `version` and `channel` in `fleet/hcp-1.yaml`. On a hosted cluster they change nothing and report Compliant: HyperShift owns the cluster's version, and the hub applies it through `present-lifecycle-hcp-1` instead.
 
-[cols="2,2,3",options="header"]
-|===
-| Policy | Comes from | Does
-
-| `install-pipelines-hcp-1`
-| `pipelines.enabled: true` in `lab.yaml` (module 07)
-| Installs OpenShift Pipelines through an OperatorPolicy.
-
-| `config-banner-hcp-1`
-| `banner.enabled: true` in `lab.yaml` (module 09)
-| Keeps your banner in the cluster's web console.
-
-| `channel-upgrade-hcp-1`
-| `channel` in `fleet/hcp-1.yaml`
-| Sets the upgrade channel on a standalone cluster. On a hosted cluster it changes nothing and reports Compliant.
-
-| `upgrade-upgrade-hcp-1`
-| `version` in `fleet/hcp-1.yaml`
-| Holds a standalone cluster at `version`. On a hosted cluster it changes nothing and reports Compliant.
-|===
-
-The two `upgrade` Policies skip `hcp-1` because HyperShift owns a hosted cluster's version: the hub sets it on the HostedCluster, and the cluster cannot change it itself. For `hcp-1`, `version` and `channel` reach the cluster through `present-lifecycle-hcp-1` instead. Raising `version` in the fleet file would make that Policy upgrade the HostedCluster, then replace the worker VMs with new ones at the new version.
-
-Expect `install-pipelines-hcp-1` to turn Compliant once the operator has installed on the new cluster, and `config-banner-hcp-1` as soon as the banner exists. No `compliance` Policy is listed, so the profile and the waiver in `lab.yaml` have nothing to act on here.
-
-Other things the hub has are missing here, on purpose. `user-monitoring`, the Pipelines version pin from module 07, and `virtualization` and `metallb` from module 06 live in `values/clusters/{hub}.yaml`, which only the hub reads. Where you write a setting decides who gets it: `lab.yaml` reaches every lab cluster, `values/clusters/<cluster>.yaml` reaches one.
+`user-monitoring`, the Pipelines version pin, `virtualization` and `metallb` are missing on purpose: they are in `values/clusters/{hub}.yaml`, which only the hub reads. Where you write a setting decides who gets it: `lab.yaml` reaches every lab cluster, `values/clusters/<cluster>.yaml` reaches one.
 
 == Log in to hcp-1
 
-HyperShift stored an admin kubeconfig for the new cluster on the hub, in the HostedCluster's namespace. The workstation runs on the hub, so it reaches `hcp-1`'s API server, which listens on an address MetalLB took from `{lb_range}`. Write the kubeconfig to its own file so your `oc` session on the hub stays as it is, and pass it with `--kubeconfig`:
+HyperShift stored an admin kubeconfig for `hcp-1` on the hub. Save it to its own file, so your `oc` session on the hub stays as it is, and pass it with `--kubeconfig`:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -182,9 +144,9 @@ oc extract -n clusters secret/hcp-1-admin-kubeconfig --keys=kubeconfig --to=- > 
 oc --kubeconfig ~/hcp-1.kubeconfig get nodes
 ----
 
-Two nodes, both `Ready`, both workers: the VMs you listed above. `oc --kubeconfig ~/hcp-1.kubeconfig whoami --show-server` prints the API server's address, on port 6443.
+Two nodes, both `Ready`, both workers: the two VMs you listed above.
 
-Now check what the Policies did there:
+Check what the Policies did there:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -192,11 +154,11 @@ oc --kubeconfig ~/hcp-1.kubeconfig get csv -n openshift-operators
 oc --kubeconfig ~/hcp-1.kubeconfig get namespace openshift-compliance
 ----
 
-The Pipelines CSV shows `PHASE` `Succeeded`. The second command returns NotFound: nothing created the Compliance Operator's namespace here. Nobody installed Pipelines on this cluster by hand; ACM applied the Policy the hub rendered from `lab.yaml`. The kubeconfig file stops working when you destroy the cluster in module 15.
+The Pipelines CSV shows `PHASE` `Succeeded`, and nobody installed it by hand. The second command returns `NotFound`: the Compliance Operator is not on this cluster.
 
 === The console
 
-The hosted cluster's apps, its console included, get host names under `apps.hcp-1.{openshift_cluster_ingress_domain}`. The hub's router serves them, which is why module 06 had you allow wildcard routes on it. Read the console URL and the `kubeadmin` password:
+`hcp-1`'s console runs under `apps.hcp-1.{openshift_cluster_ingress_domain}`, served by the hub's router. Print its URL and the `kubeadmin` password:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -204,30 +166,47 @@ oc --kubeconfig ~/hcp-1.kubeconfig whoami --show-console
 oc extract -n clusters secret/$(oc get hostedcluster hcp-1 -n clusters -o jsonpath='{.status.kubeadminPassword.name}') --to=-
 ----
 
-The URL is link:https://console-openshift-console.apps.hcp-1.{openshift_cluster_ingress_domain}[https://console-openshift-console.apps.hcp-1.{openshift_cluster_ingress_domain},window=_blank]. The second command prints the password. Open the link, which opens in a new browser tab, and log in as `kubeadmin`. The browser may warn about the certificate, which the new cluster generated for itself; accept the warning for this lab.
+Open link:https://console-openshift-console.apps.hcp-1.{openshift_cluster_ingress_domain}[the hcp-1 console,window=_blank] and log in as `kubeadmin` with the printed password. The browser warns about the certificate, which the new cluster made for itself; accept it for this lab.
 
-On `hcp-1`, look for:
+Look for:
 
-* The banner from module 09 across the top of every page, with the text from `lab.yaml`.
-* Operators > Installed Operators lists Red Hat OpenShift Pipelines, and not the Compliance Operator.
+* Your banner across the top of every page.
+* Operators > Installed Operators lists Red Hat OpenShift Pipelines and not the Compliance Operator.
 * Compute > Nodes lists the two workers and no control plane nodes.
+
+.How the hub configured the cluster it built (optional)
+[%collapsible]
+====
+`fleet/hcp-1.yaml` does two jobs. Application `lifecycle-hcp-1` reads its `hub`, `version` and `install` keys and builds the cluster. Once the cluster exists, the same file configures it, with no command or click in between:
+
+. `present-lifecycle-hcp-1` turns Compliant when the cluster runs the fleet file's `version`.
+. ACM imports the cluster and labels it with its `clusterID`.
+. ApplicationSet `policystack` sees the label and creates one `<element>-hcp-1` Application per element. Argo CD never connects to `hcp-1`.
+. Each Application writes Policies on the hub, and ACM's agent for `hcp-1` applies them.
+
+A cluster still building has no `clusterID`, so it gets no element Applications yet.
+====
 
 .Where the pull secret and SSH key went (optional)
 [%collapsible]
 ====
-The pull secret and your SSH public key are in Secret `open-cluster-management/kubevirt-secret`, which you created by hand in module 06, never in Git. The `present-credentials-hcp-1` step of the lifecycle Policy copied them into per-cluster Secrets that HyperShift reads, using an ACM template function that reads a Secret when the Policy is evaluated on the hub:
+They are in Secret `open-cluster-management/kubevirt-secret`, which you created by hand in module 06, never in Git. The lifecycle Policy copied them into per-cluster Secrets that HyperShift reads:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
 oc get secrets -n clusters | grep hcp-1-
 ----
 
-The list includes `hcp-1-pull-secret` and `hcp-1-ssh-key`, which the Policy wrote, next to `hcp-1-admin-kubeconfig` and the other Secrets HyperShift wrote during the build.
+The list includes `hcp-1-pull-secret` and `hcp-1-ssh-key`, written by the Policy, next to `hcp-1-admin-kubeconfig` and the other Secrets HyperShift wrote.
 ====
 
 .What you did
 ****
-For this cluster you wrote three files, two in module 06 and one in module 08:
+You typed nothing in this module. From three files, 23 lines in all, and the shared `values/environments/lab.yaml` (16 lines now), the hub:
+
+* built `hcp-1` on the hub's OpenShift Virtualization, and ACM imported it,
+* created 10 Argo CD Applications and 5 Policies for it: 1 that built it and 4 that apply to it,
+* installed OpenShift Pipelines on it and put your banner in its console, and left the CIS scan off.
 
 [cols="2,1,3",options="header"]
 |===
@@ -239,20 +218,10 @@ For this cluster you wrote three files, two in module 06 and one in module 08:
 
 | `values/platforms/kubevirt.yaml`
 | 12
-| How the lab builds hosted clusters: on OpenShift Virtualization, with the credential Secret, one copy of each control plane pod and two worker VMs.
+| How the lab builds hosted clusters.
 
 | `values/clusters/hcp-1.yaml`
 | 4
 | `compliance` off for this cluster only.
 |===
-
-Plus one Secret with the pull secret and SSH key, created with `oc`. `values/environments/lab.yaml`, the layer you created in module 06 and filled for both clusters in modules 07, 08 and 09, supplied the rest; it is 16 lines now.
-
-In this module you typed no change at all. From those 23 lines and the shared layer, the hub `{hub}`:
-
-* built an OpenShift cluster on its own OpenShift Virtualization with HyperShift, and ACM imported it,
-* created 10 Argo CD Applications and 5 Policies for it: 1 that built it and 4 that apply to it,
-* installed OpenShift Pipelines on it, put your banner in its console, and left the CIS scan off, as `values/clusters/hcp-1.yaml` says.
-
-PolicyStack added no controller for this. HyperShift and the hypershift-addon ship with ACM. OpenShift Virtualization and MetalLB are the two elements you turned on for the hub in module 06.
 ****

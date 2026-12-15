@@ -1,7 +1,9 @@
 * xref:index.adoc[Welcome]
 
-.Install
+.Set up the lab
 * xref:01-workstation.adoc[1. Your workstation]
+
+.Install PolicyStack
 * xref:02-repository.adoc[2. Create your repository]
 * xref:03-install.adoc[3. Install ACM and PolicyStack]
 * xref:04-enroll.adoc[4. The hub's fleet file]

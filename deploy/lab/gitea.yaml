@@ -1,5 +1,6 @@
 # Gitea for the learner's repository, as RHDP's ocp4_workload_gitea_operator role deploys it.
-# The operator creates user lab-user and publishes its password in .status.userPassword.
+# The operator creates user lab-user with the password in Secret gitea-user-password (deploy/bootstrap):
+# the cluster administrator's, so the guide shows one password for OpenShift and Gitea.
 apiVersion: pfe.rhpds.com/v1
 kind: Gitea
 metadata:
@@ -21,7 +22,7 @@ spec:
   giteaCreateUsers: true
   giteaUserNumber: 1
   giteaGenerateUserFormat: lab-user
-  giteaUserPasswordLength: 16
+  giteaUserPasswordSecretName: gitea-user-password
   giteaDisableRegistration: true
   giteaAllowCreateOrganization: false
 ---

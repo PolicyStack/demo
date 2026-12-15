@@ -12,7 +12,7 @@ stack:
     operatorPolicies:
       gitops:
         operatorGroup:
-          name: openshift-gitops-operator-og  # the OperatorGroup RHDP created
+          name: openshift-gitops-operator-og  # the OperatorGroup the lab created
     policies:
       instance:
         enabled: false

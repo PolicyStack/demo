@@ -1,59 +1,33 @@
 = Create your repository
 
-PolicyStack has no server and no database. Everything it applies to a cluster comes from one Git repository that you own: the framework, the elements, your settings and one file per cluster. Argo CD on the hub reads that repository and nothing else.
+PolicyStack has no server and no database. Everything it applies to a cluster comes from one Git repository that you own. In this module you fill the empty `fleet` repository from a PolicyStack release and push it to Gitea.
 
-In this module you create it. You make an empty private repository on Gitea, fill it from a PolicyStack release with the PolicyStack launcher, and push it. Then you add one shell function, `ship`, that every later module uses to merge a change.
+== What goes in your repository
 
-Run every command in the *Workstation* tab, logged in to the hub as in xref:01-workstation.adoc[Your workstation].
+Every path in the repository has one owner:
 
-== Give the workstation your Gitea credentials
+[cols="2,3,2",options="header"]
+|===
+| Path | What it is | Owner
 
-The Gitea operator created the user `{gitea_user}` and published its password on the `Gitea` resource. Save it in `~/.bashrc` so every new shell has it, and print it once: you need it to log in to Gitea in the browser.
+| `install/`, `lifecycle/`, `lib/`, `tools/`, `values.yaml`, `.copier-answers.yml`, CI files, `mise.toml`
+| The framework: PolicyStack's own code and tool versions.
+| PolicyStack. Never edit it.
 
-[source,bash,role=execute,subs="attributes+"]
-----
-echo "export GITEA_PASSWORD='$(oc get gitea gitea -n gitea -o jsonpath='{.status.userPassword}')'" >> ~/.bashrc
-source ~/.bashrc
-echo "$GITEA_PASSWORD"
-----
+| `stack/<element>/`
+| The elements, one directory each.
+| PolicyStack's starting point, yours to change.
 
-Let `git` send the same password when it talks to Gitea, so `git push` never prompts. The `store` helper reads `~/.git-credentials`, which only you can read:
+| `fleet/`, `values/`
+| Your fleet files and values layers.
+| Yours.
+|===
 
-[source,bash,role=execute,subs="attributes+"]
-----
-git config --global credential.helper store
-echo "http://{gitea_user}:$GITEA_PASSWORD@gitea.gitea.svc:3000" > ~/.git-credentials
-chmod 600 ~/.git-credentials
-----
-
-NOTE: The workstation and Argo CD both run inside this cluster, so they reach Gitea through its Service, `http://gitea.gitea.svc:3000`. Your browser uses the Route at {gitea_url}. Both are the same Gitea.
-
-== Create the empty repository
-
-Create a private repository named `fleet` through Gitea's API:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-curl -fsS -u "{gitea_user}:$GITEA_PASSWORD" -H 'Content-Type: application/json' \
-  -d '{"name":"fleet","private":true}' http://gitea.gitea.svc:3000/api/v1/user/repos \
-  | jq '{full_name, private}'
-----
-
-[source,text]
-----
-{
-  "full_name": "lab-user/fleet",
-  "private": true
-}
-----
-
-Open link:{gitea_url}[Gitea,window=_blank] and sign in as `{gitea_user}` with the password printed above. The `fleet` repository is there and empty. It is private, so Argo CD will need a token to read it; you create that token in xref:03-install.adoc[Install ACM and PolicyStack].
+PolicyStack updates arrive when you choose, as a branch you review and merge.
 
 == Fill it from a PolicyStack release
 
-From here you follow the upstream installation guide, link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/start/install.md#create-your-repository[Create your repository,window=_blank], as written. The only lab-specific values are the release, `{ps_start_version}`, the directory, `~/fleet`, and the hub's name, `{hub}`.
-
-The launcher, `tools/policystack`, ships inside every release. Your repository does not exist yet, so run the launcher straight from the release tag:
+The PolicyStack launcher ships inside every release and creates the repository for you. Your repository does not exist yet, so run the launcher straight from the release tag:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -62,38 +36,27 @@ mise x uv@0.13 -- uvx --python 3.14 \
   policystack install ~/fleet
 ----
 
-What each part does:
+The launcher asks four questions, then asks you to proceed. Arrow keys move, Space ticks, Enter confirms. Answer them like this:
 
-* `mise x uv@0.13 --` runs the rest of the line with uv 0.13, which mise downloads on first use. There is no repository and no `mise.toml` yet to pin it.
-* `uvx` fetches the launcher from the tag in `--from` and runs it. Nothing is cloned or installed for good. The first run downloads the launcher's Python packages from PyPI, and Python 3.14 if uv finds none.
-* `policystack install ~/fleet` creates the repository in `~/fleet`. It must not be inside a Git work tree.
+.Your answers to the launcher: a guide, not a command
+[source,text,subs="attributes+"]
+----
+Release ...................... select {ps_start_version}, press Enter
+Elements ..................... move to user-monitoring, press Space, press Enter
+Example values files ......... do not tick anything, press Enter
+Hub name ..................... type {hub}, press Enter
+Proceed? ..................... type y, press Enter
+----
 
-The launcher asks four questions. Arrow keys move, Space ticks, Enter confirms:
+* *Elements:* `acm`, `gitops` and `upgrade` are already ticked: every repository has them.
+* *Example values files:* you write your own later.
+* *Hub name:* the launcher writes the hub's fleet file, `fleet/hubs/{hub}.yaml`, and the hub's own values file, `values/clusters/{hub}.yaml`. Do not leave it empty: the hub needs its fleet file to install PolicyStack.
 
-[cols="1,3",options="header"]
-|===
-| Prompt | What to do
+IMPORTANT: Choose the hub name once. Changing it later deletes and recreates the hub's Applications and Policies.
 
-| `Release`
-| Every release, newest first. Highlight `{ps_start_version}` and press Enter.
+Before `Proceed?`, the launcher prints what it will create. Ignore the `not added` line: nothing in this lab needs `odf`.
 
-| `Elements`
-| Every element with its stability; the line under the list describes the highlighted one. `acm`, `gitops` and `upgrade` are ticked and locked: every repository has them. Move to `user-monitoring`, press Space, then Enter.
-
-| `Example values files (yours once copied)`
-| Upstream's sample layers. Tick nothing and press Enter. You write your own in the next modules.
-
-| `Hub name (hubName), for fleet/hubs/<hub>.yaml; empty: none`
-| Type `{hub}` and press Enter. The launcher checks it as you type: a lowercase DNS label of at most 30 characters. It writes the hub's two files into the first commit: `fleet/hubs/{hub}.yaml`, the hub's fleet file, and `values/clusters/{hub}.yaml`, the hub's own values. Do not leave it empty: the bootstrap command in module 3 reads the fleet file from `main` and creates nothing without it.
-|===
-
-[IMPORTANT]
-====
-`hubName` names this hub in PolicyStack: the hub reads `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml`, and its Applications end in `-{hub}`. Choose it once. Changing it later deletes and recreates the hub's Applications and Policies, and abandons the clusters this hub built until their fleet files name the new hub.
-====
-
-The launcher prints what it will create:
-
+.Expected output
 [source,text,subs="attributes+"]
 ----
 PolicyStack {ps_start_version} into /home/lab-user/fleet
@@ -104,10 +67,9 @@ PolicyStack {ps_start_version} into /home/lab-user/fleet
   hub values file: values/clusters/{hub}.yaml (gitops instance and link off)
 ----
 
-The `not added` line says that one optional policy of `acm` waits on an `odf` element you do not have. That policy ships off, so nothing needs `odf` until a cluster turns it on, and the validator would name it then. The two `hub` lines are the files the hub name produces; you read both after the push.
+After you answer `y`, it copies the framework and each element:
 
-At `Proceed?`, answer `y`. The launcher copies the framework, then each element:
-
+.Expected output
 [source,text,subs="attributes+"]
 ----
 copying framework (1/5)
@@ -117,21 +79,16 @@ copying user-monitoring (5/5)
 created /home/lab-user/fleet: one commit on main, nothing pushed.
 Next:
   1. cd /home/lab-user/fleet && mise trust && mise install
-  2. git remote add origin <your repository URL> && git push -u origin main
-  3. unless the hub already runs ACM, install the operators: {ps_docs}/start/install/#install-the-operators
-  4. private repository only, give Argo CD its secret: {ps_docs}/start/install/#install-policystack
-  5. oc delete applicationset policystack-install -n openshift-gitops --cascade=foreground --ignore-not-found && helm template policystack ./install --show-only templates/install.yaml --set-string hubName={hub} --set-string gitRepo=<your repository URL> | oc apply -f -
-  6. enroll a cluster: {ps_docs}/start/first-cluster/
-  7. once it works, protect the repository: {ps_docs}/start/install/#protect-the-repository
+  ...
 ----
 
-`Next` is the rest of the installation guide, in order. This module does steps 1 and 2. Module 3 does steps 3 to 5, with `{git_repo}` as the repository URL. Module 6 builds a cluster in place of step 6. Step 7 has no Gitea equivalent; the note at the end of this page says what that costs.
+The launcher lists the next steps. This guide walks you through them.
 
-TIP: If anything fails, or you press Ctrl-C, the launcher removes `~/fleet` and you can run it again.
+TIP: If anything fails, or you press kbd:[Ctrl+C], the launcher removes `~/fleet` and you can run it again.
 
 == Push it
 
-Trust the new repository's `mise.toml`, install the tools it pins, point the repository at Gitea, and push it. `mise install` downloads Helm, Python, uv, prek, gitleaks and the validator, a release binary built from the same tag: about 115 MB. From now on you run the launcher from your repository with `mise run ps`.
+`mise install` downloads the tools this release pins.
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -140,13 +97,11 @@ git remote add origin {git_repo}
 git push -u origin main
 ----
 
-TIP: If `mise install` fails with a 404 for `policystack-validator`, the release is new: a release attaches its validator binaries only after its tag appears. Run `mise install` again until it succeeds.
-
 Reload the `fleet` repository in link:{gitea_url}[Gitea,window=_blank]: it now holds one commit, `chore: PolicyStack {ps_start_version}`.
 
-That push also put the hub's two files on `main`. The bootstrap command in module 3 reads the hub's fleet file from there, which is why the files go in before the push.
-
 == What is in it
+
+List what the launcher created and read the hub's two files:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -156,6 +111,7 @@ cat values/clusters/{hub}.yaml
 cat .copier-answers.yml
 ----
 
+.Expected output
 [source,text,subs="attributes+"]
 ----
 fleet/hubs:
@@ -186,96 +142,13 @@ _src_path: https://github.com/PolicyStack/PolicyStack.git
 element: ''
 ----
 
-The hub's fleet file holds only `revision: main`: the hub reads `main`. Its values file is the hub's own layer, read after every other one. The launcher's version turns off two `gitops` policies, `instance` and `link`, so PolicyStack never manages the Argo CD instance that delivers it. They change nothing while `gitops` is off; module 12 turns it on.
+* The hub's fleet file holds only `revision: main`: the hub reads the `main` branch.
+* The hub's values file is the hub's own values layer, read after every other one.
+* `.copier-answers.yml` records the release you copied.
 
-Every path has one owner. The framework is upstream's code; you never edit it. Elements are upstream's until you change them. Everything under `fleet/` and `values/` is yours. Each holds only the hub file the launcher wrote. You add to both in the next modules.
+NOTE: PolicyStack does not manage the Argo CD instance that delivers it: if a bad change broke that instance, Argo CD could no longer deliver the fix. So the launcher turns off the two `gitops` policies that would manage it, `instance` and its console `link`.
 
-[cols="1,3,1",options="header"]
-|===
-| Path | What it is | Owner
-
-| `install/`
-| The install chart. You apply one file of it by hand, once: `templates/install.yaml`, the pointer, which makes Argo CD sync the rest of the chart from this repository. The rest creates two more ApplicationSets, registers ACM's clusters with Argo CD, and adds the `pstack` namespace and the RBAC Argo CD needs. `install/operators/` installs ACM and OpenShift GitOps on a hub that lacks them.
-| Framework
-
-| `lifecycle/`
-| The chart that builds and destroys clusters from a fleet file.
-| Framework
-
-| `lib/`, `tools/`
-| policy-library, the Helm library chart every element renders through; the launcher, and the validator's Makefile and CRDs. The validator itself is a release binary that `mise.toml` pins. `.github/workflows/` and `mise.toml` belong to the framework too.
-| Framework
-
-| `stack/<element>/`
-| One element per directory, each a Helm chart that turns curated settings into ACM Policies. Elements ship turned off until a values layer turns them on; `upgrade` waits for a fleet file's `version` or `channel`.
-| Upstream, until you edit it
-
-| `values.yaml`
-| Values every cluster gets: only `policyNamespace: pstack`. Do not edit it; changing it renames every Policy.
-| Framework
-
-| `.copier-answers.yml`
-| The release copied here, at the root for the framework and in each `stack/<element>/` for that element. The launcher and the validator read it. Never edit it by hand.
-| copier
-|===
-
-Updates come from upstream when you decide. `mise run update` merges a newer release into a branch in your repository and runs the validator; you review it and merge it like any other change. No bot opens PRs and no hosted service is involved. The full ownership table is in link:{ps_docs}/concepts/overview/#the-repository[The repository,window=_blank].
-
-== Add the `ship` command
-
-On GitHub, every change goes through a pull request, and a required check named `ci` blocks the merge if the change would render broken Policies. This lab uses Gitea with no CI runner, so the `ship` function below plays both parts. Append it to `~/.bashrc`:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-cat >> ~/.bashrc <<'EOF'
-include::example$02/ship.bash[]
-EOF
-source ~/.bashrc
-type ship | head -1
-----
-
-[source,text]
-----
-ship is a function
-----
-
-What `ship` does, in order:
-
-. Refuses to run on `main`: every change goes on a branch.
-. Runs `mise run validate`, the validator that `ci` runs on GitHub. It renders every cluster in `fleet/` the way Argo CD will and checks the result. If it finds an error, `ship` stops and nothing leaves your workstation.
-. Pushes the branch and opens a pull request in Gitea, titled with the argument you pass.
-. Merges the pull request, deletes the branch, and switches you back to an up-to-date `main`. It prints `merged PR #<number>: <title> (<commit>)`.
-. Asks Argo CD to read `main` now, with Argo CD's own refresh annotations on every ApplicationSet and Application in `openshift-gitops`. This is not a PolicyStack feature. Without it Argo CD finds the merge only at its next poll, every 3 minutes, and it caches which commit `main` points to for up to 3 more. With it, new Applications appear and existing ones pick up the merge without waiting for the poll. Before PolicyStack is installed there is nothing to refresh, and this step does nothing. On GitHub a webhook from the Git server to Argo CD does the same job.
-
-WARNING: If `ship` stops after the push with `ship: no pull request created` or `ship: PR #<number> not merged`, the change did not reach `main` and you are still on your branch. See xref:troubleshooting.adoc#ship-not-merged[`ship` stopped with `no pull request created` or `not merged`].
-
-On GitHub you would open the pull request yourself and the `ci` check would block a red one. The result is the same: only a change that validates reaches `main`, and only `main` reaches the clusters.
-
-Every change in this lab follows the same four steps: branch, edit, commit, `ship`.
-
-[source,bash,subs="attributes+"]
-----
-git switch -c <branch>
-# edit files
-git add -A && git commit -m "<conventional commit>"
-ship "<conventional commit>"
-----
-
-[NOTE]
-.Your repository is on Gitea, not GitHub
-====
-Argo CD reads any Git server, and everything PolicyStack does on the cluster is the same as on GitHub: Applications, Policies, fleet files, layers, revisions and removal. What you lose is the review layer from link:{ps_docs}/reference/ci/#required-checks[Required checks,window=_blank]:
-
-* *No required checks.* The workflows in `.github/workflows/` never run here, because there is no runner. `ship` runs the validator, the part of `ci` that checks your clusters; it skips the lint hooks.
-* *No Render Diff comment.* On GitHub every pull request shows the Policies each cluster gains, loses or changes. Here, `mise run preview <element> --cluster {hub}` prints what one element renders for one cluster (xref:09-guardrails.adoc[Mistakes stop at the PR]).
-* *No rulesets or CODEOWNERS.* Nothing stops a direct push to `main` or an unreviewed change under `fleet/`. `ship` is a convention, not a rule.
-* *No Conventional Commit check.* Write titles like `feat: enroll {hub}` anyway; a real repository requires them.
-* *A Gitea token instead of a GitHub one.* Argo CD reads the repository with a Gitea token that can only read repositories.
-
-`.copier-answers.yml` still names GitHub as the source, and `mise run update` still fetches releases from GitHub. Only your repository's remote is Gitea.
-
-On a real hub, host the repository where you can enforce these rules before you enroll a production cluster. Anyone who can push to it controls every cluster it manages.
-====
+More: link:{ps_docs}/concepts/overview/#the-repository[The repository,window=_blank].
 
 .What you did
 ****
@@ -283,22 +156,12 @@ On a real hub, host the repository where you can enforce these rules before you 
 |===
 | File | Lines | What it caused
 
-| `~/.bashrc`
-| 19
-| `GITEA_PASSWORD` and the `ship` function in every shell.
-
-| `~/.git-credentials`
-| 1
-| `git push` to Gitea without a prompt.
-
-| `~/.gitconfig`
-| 1 setting
-| `git` reads `~/.git-credentials`.
-
 | `~/fleet`
 | One command
-| The launcher copied the framework and four elements from `{ps_start_version}`, wrote the hub's two files, `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml`, and committed them; you pushed that commit to Gitea.
+| The launcher copied the framework and four elements from `{ps_start_version}`, wrote the hub's fleet file and values file, and committed them. You pushed that commit to Gitea.
 |===
 
-Nothing has touched the cluster yet. Next, xref:03-install.adoc[Install ACM and PolicyStack] installs ACM and points Argo CD at this repository.
+Nothing has touched the cluster yet.
 ****
+
+Next: xref:03-install.adoc[Install ACM and PolicyStack].
