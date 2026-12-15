@@ -179,39 +179,6 @@ git diff
 
 The key is the rule name and the value is the reason: who accepted it and why, with a ticket reference. The validator rejects an empty reason and a result name used as the key. A misspelt rule name passes and waives nothing, so check `findings-waived` after the sync.
 
-.Optional: waive by the result name and watch the validator refuse it
-[%collapsible]
-====
-Prefix the waiver key with the scan name, which turns it into the result name, and run the validator without shipping:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-sed -i '/waivers:/{n;s/^        /&ocp4-cis-/}' values/environments/lab.yaml
-mise run validate
-----
-
-The validator prints one error for each cluster that reads the layer, `demo-hub` and then `hcp-1`, with your rule's name if you waived a different one. `hcp-1` fails too: the element checks waiver keys even where it is off.
-
-.Expected output
-[source,text]
-----
-error RENDER000 [compliance/demo-hub] Error: execution error at (compliance/templates/policy.yaml:1:4): stack.compliance.config.waivers.ocp4-cis-api-server-encryption-provider-cipher is a result name: use its compliance.openshift.io/rule annotation
-...
-error RENDER000 [compliance/hcp-1] Error: execution error at (compliance/templates/policy.yaml:1:4): stack.compliance.config.waivers.ocp4-cis-api-server-encryption-provider-cipher is a result name: use its compliance.openshift.io/rule annotation
-...
-2 error(s), 0 warning(s)
-----
-
-Put the rule name back before you continue:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-sed -i 's/^        ocp4-cis-/        /' values/environments/lab.yaml
-git diff
-----
-
-====
-
 Commit and ship:
 
 [source,bash,role=execute,subs="attributes+"]
@@ -260,14 +227,6 @@ diff --git a/values/environments/lab.yaml b/values/environments/lab.yaml
 The pull request in link:{gitea_url}/lab-user/fleet/pulls?state=closed[Gitea,window=_blank] records the merge. On GitHub, that pull request is where a reviewer approves the waiver. To take the waiver back, delete its two lines and ship.
 
 When `hcp-1` joins the hub, it gets an Application `compliance-hcp-1` that renders no Policy, because its own file turns the element off. A cluster added later that reads `lab.yaml` gets the scan and the waiver, unless its own file turns the element off.
-
-.Optional: waiver limits
-[%collapsible]
-====
-* Governance does not show the reason. It stays in Git.
-* Waivers do not expire. If a waived rule passes and later fails again, nothing new is raised.
-* To waive on some clusters only, put the waiver in their own file, `values/clusters/<cluster>.yaml`.
-====
 
 .What you did
 ****

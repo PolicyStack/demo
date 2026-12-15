@@ -280,67 +280,6 @@ From now on:
 * To upgrade, a pull request adds that CSV to `versions`. `git log` records who approved it and when.
 * `hcp-1` is not pinned and follows the channel.
 
-.Optional: approve the wrong CSV and watch ACM refuse it
-[%collapsible]
-====
-Replace the pin with a CSV that does not exist and ship it. The validator only checks that a CSV name is well formed, so this merges:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-CSV=$(oc get csv -n openshift-operators -o name | grep pipelines | cut -d/ -f2)
-git switch -c wrong-csv
-sed -i "s/$CSV/openshift-pipelines-operator-rh.v0.0.1/" values/clusters/{hub}.yaml
-git diff
-git add -A && git commit -m "test: approve a CSV the hub does not run"
-ship "test: approve a CSV the hub does not run"
-----
-
-After the sync, the running CSV is no longer approved:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-oc get policies.policy.open-cluster-management.io install-pipelines-{hub} -n pstack -o jsonpath='{.status.compliant}{"\n"}'
-oc get operatorpolicy install-openshift-pipelines -n local-cluster -o yaml | grep -o 'ClusterServiceVersion ([^)]*) is not an approved version'
-----
-
-.Expected output
-[source,text,subs="attributes+"]
-----
-NonCompliant
-ClusterServiceVersion (openshift-pipelines-operator-rh.v...) is not an approved version
-----
-
-Nothing was removed: the operator keeps running, and ACM reports that it runs a build Git did not approve. Put the right CSV back:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-CSV=$(oc get csv -n openshift-operators -o name | grep pipelines | cut -d/ -f2)
-git switch -c fix-csv
-sed -i "s/openshift-pipelines-operator-rh.v0.0.1/$CSV/" values/clusters/{hub}.yaml
-git add -A && git commit -m "fix: approve the CSV the hub runs"
-ship "fix: approve the CSV the hub runs"
-----
-
-After the next sync, `install-pipelines-{hub}` is Compliant again.
-====
-
-.Optional: what is in the install Policy
-[%collapsible]
-====
-Each operator an element declares becomes three templates in its `install` Policy:
-
-[cols="2,2,4",options="header"]
-|===
-| Template | Kind | Does
-
-| `install-openshift-pipelines-ns` | ConfigurationPolicy | Makes sure the namespace `openshift-operators` exists.
-| `install-openshift-pipelines` | OperatorPolicy | Owns the Subscription and decides which upgrades are approved.
-| `install-openshift-pipelines-status` | ConfigurationPolicy | Reports Compliant once the operator's CSV is `Succeeded`. It only reads.
-|===
-
-More: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/concepts/elements.md#the-install-policy[The install Policy,window=_blank] and link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/operators.md[Operator versions,window=_blank] (bumping, unpinning, pinning clusters that do not have the operator yet).
-====
-
 .What you did
 ****
 [cols="3,1,4",options="header"]

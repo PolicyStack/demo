@@ -114,36 +114,6 @@ git diff
 ...
 ----
 
-.Try it: pin a tag that does not exist
-[%collapsible]
-====
-The validator's rule POLICY052 checks that every `revision` exists and holds everything the fleet file uses. Pin a tag nobody created:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-sed -i 's/^revision: lab-1$/revision: lab-9/' fleet/hcp-1.yaml
-mise run validate
-----
-
-.Expected output
-[source,text]
-----
-...
-error POLICY052 revision "lab-9" is not a tag, branch or commit SHA of this repository
-    at fleet/hcp-1.yaml
-
-1 error(s), 0 warning(s)
-...
-----
-
-Put the pin back before you continue:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-sed -i 's/^revision: lab-9$/revision: lab-1/' fleet/hcp-1.yaml
-----
-====
-
 WARNING: The validator looks for tags in your clone. A tag you did not push passes `ship`, and then Argo CD cannot find it, which stops Application changes for every cluster on the hub until it is fixed. Always push the tag before you ship the pin.
 
 Commit and ship:
@@ -391,12 +361,6 @@ Compliant
 ----
 
 The Policy stays `Compliant`: severity changes how ACM rates a violation, not what the cluster must have.
-====
-
-.Pins in production
-[%collapsible]
-====
-A cluster on `revision: main` takes every merge without a `fleet/` reviewer seeing it, and rolls back only by `git revert` of the change. The usual setup on GitHub: nonprod clusters follow `main`, production clusters pin tags, `fleet/` requires an owner's review (CODEOWNERS), and a fleet PR promotes production one cluster or one wave at a time.
 ====
 
 .What you did

@@ -187,19 +187,6 @@ Look for:
 A cluster still building has no `clusterID`, so it gets no element Applications yet.
 ====
 
-.Where the pull secret and SSH key went (optional)
-[%collapsible]
-====
-They are in Secret `open-cluster-management/kubevirt-secret`, which you created by hand in module 06, never in Git. The lifecycle Policy copied them into per-cluster Secrets that HyperShift reads:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-oc get secrets -n clusters | grep hcp-1-
-----
-
-The list includes `hcp-1-pull-secret` and `hcp-1-ssh-key`, written by the Policy, next to `hcp-1-admin-kubeconfig` and the other Secrets HyperShift wrote.
-====
-
 .What you did
 ****
 You typed nothing in this module. From three files, 23 lines in all, and the shared `values/environments/lab.yaml` (16 lines now), the hub:

@@ -2,7 +2,7 @@
 
 Every change you shipped so far passed `mise run validate` first: `ship` runs it and stops when it fails. The validator renders every element for every fleet file the way Argo CD will, then checks your files and the result. It never talks to a cluster.
 
-Most mistakes are silent: Helm ignores a key nothing reads, and Argo CD skips a values file that does not exist. In this module you make four such mistakes and watch the validator reject each one before it leaves your workstation. Then you write an element of your own, with a test case.
+Most mistakes are silent: Helm ignores a key nothing reads, and a line in a shared layer can change clusters whose fleet files nobody touched. In this module you make two such mistakes and watch the validator reject each one before it leaves your workstation. Then you write an element of your own, with a test case.
 
 `hcp-1` keeps building in the background. None of the mistakes reaches Gitea or the hub.
 
@@ -83,83 +83,6 @@ error POLICY034 version is set in a values layer: only the fleet file may set it
 ----
 
 `version` and `channel` belong in fleet files only. Without the check, this line would apply to `{hub}`, whose fleet file sets no `version`, and a release newer than the one running starts an upgrade. The PR would show no change to any fleet file. With POLICY034, the clusters a merge upgrades are exactly the fleet files it changes.
-
-[source,bash,role=execute,subs="attributes+"]
-----
-git checkout -- .
-----
-
-== Mistake 3: the wrong hub
-
-Mistype the hub that builds `hcp-1`:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-sed -i 's/^hub: demo-hub/hub: demo-hb/' fleet/hcp-1.yaml
-mise run validate
-----
-
-.Expected output
-[source,text]
-----
-...
-error POLICY050 invalid fleet file: hub "demo-hb" has no hubs/demo-hb.yaml
-    at fleet/hcp-1.yaml:2
-warning POLICY055 [lifecycle/hcp-1] changing hub from demo-hub to demo-hb abandons cluster hcp-1 on demo-hub, which keeps running it, and demo-hb builds a second cluster named hcp-1 unless the root object was restored or migrated there with its lifecycle.policystk.io/hub annotation. Destroy it on demo-hub first
-    at fleet/hcp-1.yaml:2
-
-1 error(s), 1 warning(s)
-...
-----
-
-`hub` names the hub that builds the cluster. With `demo-hb`, `{hub}` would stop managing `hcp-1` but leave it running, with no hub in charge of it. A later `state: absent` would destroy nothing, and its control plane and worker VMs would use the hub's resources until someone deleted them by hand.
-
-POLICY050 checks that every `hub` has a `fleet/hubs/<hub>.yaml`. POLICY055 compares your branch with `main` and warns on any fleet edit that abandons, duplicates or destroys a cluster. It is only a warning, because moving a cluster to another hub is sometimes what you mean.
-
-[source,bash,role=execute,subs="attributes+"]
-----
-git checkout -- .
-----
-
-== Mistake 4: a values file that does not exist
-
-Point `hcp-1` at `platforms/kubevirt.yml` instead of `platforms/kubevirt.yaml`:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-sed -i 's|platforms/kubevirt.yaml|platforms/kubevirt.yml|' fleet/hcp-1.yaml
-mise run validate
-----
-
-.Expected output
-[source,text]
-----
-...
-error POLICY050 invalid fleet file: valueFiles "platforms/kubevirt.yml": not a file under values/
-    at fleet/hcp-1.yaml
-error POLICY052 revision "main" has no values/platforms/kubevirt.yml, which Argo CD skips
-    at fleet/hcp-1.yaml
-error RENDER000 [lifecycle/hcp-1] Error: execution error at (lifecycle/templates/policy.yaml:20:4): install.credential.namespace is required
-
-Use --debug flag to render out invalid YAML
-    at /home/lab-user/fleet/lifecycle/values.yaml
-warning POLICY055 [lifecycle/hcp-1] NodePool hcp-1-workers is no longer in install.nodePools: hub demo-hub stops managing it and its nodes keep running. To delete it, keep the entry and set remove: true
-    at fleet/hcp-1.yaml
-
-3 error(s), 1 warning(s)
-...
-----
-
-One typo, three errors and a warning:
-
-* *POLICY050* names the cause: the entry is not a file under `values/`.
-* *POLICY052* says the same from Argo CD's side: Argo CD would skip the missing file without an error.
-* *RENDER000* is the consequence: without the KubeVirt layer, a required build setting is missing.
-* *POLICY055* warns that the build would lose its worker NodePool, whose VMs would keep running unmanaged.
-
-TIP: When the validator prints several errors, fix the first `POLICY` error first. RENDER000 errors often follow from it and go away with it.
-
-Without the check, the lifecycle render would fail on the hub, and every later change to the build would wait until someone noticed. A typo in a layer of ordinary settings is worse: the render succeeds without the layer, and every cluster that lists it quietly loses those settings.
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -334,39 +257,6 @@ ok   banner/custom
 
 A case renders only this element, from its `values.yaml` plus the case's `values`. `expected` lists objects the element must hand ACM, with at least the fields shown.
 
-.Optional: watch the case catch a mistake
-[%collapsible]
-====
-Make the converter ignore the `location` setting, as an edit by someone else might:
-
-[source,bash,role=execute]
-----
-sed -i 's/{{ .Config.location }}/BannerTop/' stack/banner/converters/config/banner-instance.yaml
-mise run test --element banner
-----
-
-.Expected output
-[source,text]
-----
-...
-FAIL banner/custom
-error TEST [banner/custom] ConsoleNotification banner (musthave): .spec.location: got "BannerTop", want "BannerTopBottom"
-    at /home/lab-user/fleet/stack/banner/tests.yaml:10
-
-1 error(s), 0 warning(s)
-0 passed, 1 failed
-...
-----
-
-`ship` would have stopped here. Put the line back and check:
-
-[source,bash,role=execute]
-----
-sed -i 's/location: BannerTop$/location: {{ .Config.location }}/' stack/banner/converters/config/banner-instance.yaml
-mise run test --element banner
-----
-====
-
 The README still describes the sample. Regenerate it after every change to `values.yaml`:
 
 [source,bash,role=execute,subs="attributes+"]
@@ -432,16 +322,6 @@ Lab cluster managed by PolicyStack: change it in Git
 
 Reload the link:{openshift_console_url}[OpenShift console,window=_blank]: the banner is across the top of every page. `hcp-1` gets the same banner when it joins.
 
-.Optional: more on preview, tests and READMEs
-[%collapsible]
-====
-* *Preview:* `preview` turns the element on even where a cluster's own file sets `enabled: false`, so `mise run preview compliance --cluster hcp-1` prints Policies `hcp-1` never gets.
-* *Tests:* to write `expected` for a new case, leave it out and run `mise run test --element banner --print`. The case fails and prints every object the element hands ACM, ready to copy.
-* *README:* `ship` does not check it. On GitHub, the CI workflow's `lint` job fails a pull request whose README is stale.
-
-More: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/reference/rules.md[Validator rules,window=_blank], link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/develop/elements.md#tests[Element tests,window=_blank], link:{ps_docs}/reference/ci/#required-checks[Required checks,window=_blank].
-====
-
 .What you did
 ****
 [cols="2,1,3"]
@@ -452,10 +332,6 @@ More: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/do
 |1, twice, reverted
 |POLICY035 caught a misspelt element; POLICY034 caught an upgrade hidden in a shared layer.
 
-|`fleet/hcp-1.yaml`
-|1, twice, reverted
-|POLICY050 caught a hub that does not exist and a values file that does not exist; POLICY055 warned about each.
-
 |`stack/banner/`
 |48 in 3 files
 |Your own element: `values.yaml`, one converter and one test case.
@@ -465,7 +341,7 @@ More: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/do
 |The banner on every lab cluster.
 |===
 
-Four one-line mistakes, each stopped on your workstation with the file to fix. None reached Gitea. Then one pull request added your own element and turned it on for every lab cluster.
+Two one-line mistakes, each stopped on your workstation with the file to fix. None reached Gitea. Then one pull request added your own element and turned it on for every lab cluster.
 ****
 
 Next: xref:10-new-cluster.adoc[Meet your new cluster].

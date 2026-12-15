@@ -331,26 +331,6 @@ The Application manages 10 objects: the pointer, which it took over from your co
 
 With Application `policystack` itself, that is all of PolicyStack on the hub: 11 objects, one of them applied by hand. No Deployment, no controller, no webhook. What runs is ACM and OpenShift GitOps, installed by their own operators. Everything PolicyStack does from here on arrives as a Git commit.
 
-.How Argo CD and ACM split the work
-[%collapsible]
-====
-Each Application that ApplicationSet `policystack` creates renders one element's Policies into the namespace `pstack` on the hub. ACM copies each Policy into the namespace named after the cluster, where the cluster's ACM agent applies it and reports compliance. Once user workload monitoring is on, the hub's monitoring Application looks like this:
-
-.Example only: do not run
-[source,text]
-----
-Application   openshift-gitops/user-monitoring-demo-hub
-├─ Placement         pstack/user-monitoring-demo-hub           selects the hub only
-├─ PlacementBinding  pstack/user-monitoring-demo-hub
-├─ Policy            pstack/config-user-monitoring-demo-hub    → local-cluster/pstack.config-user-monitoring-demo-hub
-└─ Policy            pstack/ready-user-monitoring-demo-hub     → local-cluster/pstack.ready-user-monitoring-demo-hub
-----
-
-Every Application deploys to the hub. Argo CD never connects to a managed cluster; only ACM changes clusters. Every hub calls itself `local-cluster`, which is why PolicyStack gives the hub a name of its own, `{hub}`.
-
-More: link:{ps_docs}/concepts/overview/[How PolicyStack works,window=_blank].
-====
-
 .What you did
 ****
 [cols="2,1,3",options="header"]

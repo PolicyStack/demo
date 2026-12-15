@@ -153,35 +153,6 @@ An element is on when a layer the cluster reads sets `stack.<element>.enabled: t
 
 IMPORTANT: Every shipped element enforces by default. A layer that turns an element on changes every cluster that reads it as soon as the PR merges. Read a layer before you add it to a fleet file.
 
-.How a fleet file becomes Applications
-[%collapsible]
-====
-The `policystack` ApplicationSet combines three inputs:
-
-[cols="1,2"]
-|===
-|Input |For the hub
-
-|Clusters that carry ACM's `clusterID` label
-|`local-cluster`, which also carries the `local-cluster` label, so the hub's name `{hub}` is used
-
-|The cluster's fleet file, read at the latest commit of `main`
-|`fleet/hubs/{hub}.yaml`
-
-|Every directory under `stack/`, read at the file's `revision`
-|`acm`, `gitops`, `upgrade`, `user-monitoring`
-|===
-
-Each cluster and element pair becomes one Application, `<element>-<cluster>`. It renders the element's Helm chart with these values files, later files overriding earlier ones:
-
-. `stack/<element>/values.yaml`: the element's defaults
-. `values.yaml`: the repository's root settings
-. every `valueFiles` entry in the fleet file, in order
-. `values/clusters/{hub}.yaml`: always last, never listed
-
-The output is ACM Policies in `pstack` on the hub.
-====
-
 .What you did
 ****
 Nothing changed. You saw the hub's four Applications, one per element, and the two files they read: `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml`. From now on, a merged values change is all it takes to configure the hub.

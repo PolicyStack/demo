@@ -308,17 +308,6 @@ Render Diff shows one element.
 ====
 endif::[]
 
-.When you are on GitHub
-[%collapsible]
-====
-The update commands are the same. In place of `ship`, push the branch with
-`git push -u origin policystack/update-<release>` and open the PR yourself. The `ci` check runs the validator and
-Render Diff shows what the update changes for every cluster on `main`.
-
-To undo an update after the merge, `git revert` its merge commit. The answers files revert with it, and the next
-update offers the release again.
-====
-
 More: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/upgrading.md[Upgrading PolicyStack,window=_blank].
 
 .What you did

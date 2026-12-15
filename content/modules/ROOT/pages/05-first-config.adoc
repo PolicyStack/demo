@@ -243,51 +243,6 @@ NOTE: To change a setting for real, change the file in Git and ship it. A hand e
 
 Only the hub got this change, because only the hub reads `values/clusters/{hub}.yaml`. Later you create a layer that several clusters read.
 
-.Optional: how the Application finds the hub's values file
-[%collapsible]
-====
-Each Application renders its element's Helm chart with a list of values files. Later files override earlier ones. For `user-monitoring-demo-hub`:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-oc get applications.argoproj.io user-monitoring-demo-hub -n openshift-gitops \
-  -o jsonpath='{.spec.source.helm.valueFiles}'; echo
-----
-
-.Expected output
-[source,text]
-----
-["values.yaml","../../values.yaml","../../values/clusters/demo-hub.yaml"]
-----
-
-The paths are relative to `stack/user-monitoring/`:
-
-. `values.yaml`: the element's defaults, with `enabled: false`.
-. `../../values.yaml`: settings shared by every element and cluster in the repository.
-. `../../values/clusters/demo-hub.yaml`: the hub's own file. PolicyStack adds `values/clusters/<cluster>.yaml` for every cluster, and Argo CD skips it while it does not exist. You never list it.
-
-Maps merge key by key across the files, which is why 7 lines are enough. The file is named after your `hubName`, `{hub}`, not `local-cluster`, because every hub is `local-cluster` to itself.
-====
-
-.Optional: what happened between the merge and the Policies
-[%collapsible]
-====
-. Application `user-monitoring-demo-hub` rendered `stack/user-monitoring` again with your keys: two Policies, plus a Placement and a PlacementBinding that tell ACM which clusters get them. Argo CD applied them to `pstack`. The Policy as Git produced it:
-+
-[source,bash,role=execute,subs="attributes+"]
-----
-oc get policies.policy.open-cluster-management.io config-user-monitoring-demo-hub -n pstack -o yaml
-----
-. The Placement selects `local-cluster`, so ACM copied both Policies there.
-. Each Policy holds a ConfigurationPolicy, the objects to check. ACM compared them with the cluster and, under `enforce`, wrote the two ConfigMaps:
-+
-[source,bash,role=execute,subs="attributes+"]
-----
-oc get configurationpolicies -n local-cluster
-----
-. OpenShift's monitoring operator read the ConfigMaps and started Prometheus and Thanos Ruler. PolicyStack runs nothing on the cluster.
-====
-
 .What you did
 ****
 7 lines in `values/clusters/{hub}.yaml` and one `ship`: Argo CD rendered 2 Policies, ACM wrote 2 ConfigMaps, and OpenShift started Prometheus and Thanos Ruler on 10Gi and 5Gi volumes. No `oc apply`, no console form. ACM reverted your hand edit with no change in Git.
