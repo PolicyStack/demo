@@ -1,16 +1,17 @@
 = The hub's fleet file
 
-The bootstrap command in module 3 read `fleet/hubs/{hub}.yaml`, the one-line file the launcher wrote in module 2, so the hub is already enrolled. Argo CD creates a cluster's Applications as soon as its fleet file is on `main`. In this module you check the hub's Applications and read the two files they take their settings from. You change nothing.
+The bootstrap command read the hub's fleet file, `fleet/hubs/{hub}.yaml`, so the hub is already enrolled. In this module you watch Argo CD create the hub's Applications and read the two files they use. You change nothing.
 
 == Watch the Applications appear
 
-Argo CD does not read `main` the moment you bootstrap: the ApplicationSet polls Git every 3 minutes, and Argo CD caches which commit a branch points to for 3 minutes. Run this until four lines appear:
+Argo CD checks Git every 3 minutes and caches what it reads for another 3, so the Applications can take a few minutes to appear. Run this until four lines show:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io -n openshift-gitops | grep {hub}
 ----
 
+.Expected output
 [source,text,subs="attributes+"]
 ----
 acm-{hub}               Synced   Healthy
@@ -19,12 +20,12 @@ upgrade-{hub}           Synced   Healthy
 user-monitoring-{hub}   Synced   Healthy
 ----
 
-ACM installs a second resource kind called `applications`, so the command uses the full name `applications.argoproj.io`. The `grep` hides the other Applications: `policystack`, which the bootstrap created, and the lab's own, such as `policystack-lab`, which deploys Gitea and the workstation and is not part of PolicyStack.
+One Application per element in `stack/`, named `<element>-{hub}`. The full name `applications.argoproj.io` is needed because ACM has its own `applications` kind. The `grep` hides `policystack` and the lab's own `policystack-lab`.
 
-[%collapsible]
 .Optional: if you do not want to wait
+[%collapsible]
 ====
-These annotations are Argo CD's own refresh mechanism, not a PolicyStack feature. The first asks the ApplicationSet controller to re-read Git now instead of at its next poll. It changes nothing else.
+This asks Argo CD to read Git now instead of at its next poll. It changes nothing else.
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -39,10 +40,10 @@ oc annotate applications.argoproj.io acm-{hub} -n openshift-gitops argocd.argopr
 ----
 ====
 
-[%collapsible]
 .If no Applications appear
+[%collapsible]
 ====
-Read the pointer first, then Application `policystack`, then the ApplicationSet that creates the element Applications:
+Read the errors of the pointer, Application `policystack` and ApplicationSet `policystack`:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -59,97 +60,19 @@ oc get applicationset policystack -n openshift-gitops \
 |Cause |Symptom
 
 |The file name differs from `{hub}`, or the file is not on `main`
-|No Application `policystack` and no error. Nothing happens. Check `git log --oneline -1 origin/main \-- fleet/hubs/{hub}.yaml`.
+|No Application `policystack` and no error. Check `git log --oneline -1 origin/main \-- fleet/hubs/{hub}.yaml`.
 
 |Argo CD cannot read the repository
-|An error on `policystack-install`: authentication required, or repository not found. No Application `policystack`. Check the Secret `policystack-repo` from module 3.
+|An error on `policystack-install`: authentication required, or repository not found. Check the Secret `policystack-repo` you created.
 
 |A YAML error, no `revision`, or a revision that does not exist
-|An error on `policystack`. No cluster on this hub gets Application changes until it is fixed. `ship` runs the validator, which rejects all three before the merge.
+|An error on `policystack`. `ship` runs the validator, which rejects all three before the merge.
 |===
 ====
-
-== What a fleet file is
-
-A fleet file enrolls one cluster. While it exists on `main`, the hub creates that cluster's Applications. It sets two things:
-
-* `revision`: the branch, tag or commit SHA every Application of the cluster renders `stack/` and `values/` from.
-* `valueFiles`: the values layers the cluster reads, as paths under `values/`, lowest precedence first.
-
-A managed cluster's file is `fleet/<cluster>.yaml`, named exactly like its ManagedCluster. The hub is different: ACM names the hub's own ManagedCluster `local-cluster` on every hub, so that name cannot tell hubs apart. The hub therefore reads `fleet/hubs/<hubName>.yaml`, and `hubName` is the name you gave the launcher in xref:02-repository.adoc[module 2] and passed to the bootstrap command in xref:03-install.adoc[module 3]: `{hub}`.
-
-The fleet file itself is always read from the latest commit of `main`. Everything else, `stack/` and `values/`, is read at the `revision` the file names. Only a merge to `main` can change what a cluster runs; a fleet file on any other branch does nothing.
-
-A hub's file may also set `installRevision`, a tag or commit SHA that pins the `install/` this hub runs. The lab leaves it out, so the hub follows `main`.
-
-[%collapsible]
-.How a fleet file becomes Applications
-====
-The `policystack` ApplicationSet that Application `policystack` created in module 3 combines three inputs:
-
-[cols="1,2"]
-|===
-|Input |For the hub
-
-|Clusters that carry ACM's `clusterID` label
-|`local-cluster`, which also carries the `local-cluster` label, so the generator switches to the hub's names
-
-|The cluster's fleet file, read at `HEAD` of `main`
-|`fleet/hubs/{hub}.yaml`
-
-|Every directory under `stack/`, read at the file's `revision`
-|`acm`, `gitops`, `upgrade`, `user-monitoring`
-|===
-
-Each cluster and element pair becomes one Application named `<element>-<hubName>`. Each Application renders its element's Helm chart with these values files, later files overriding earlier ones:
-
-. `stack/<element>/values.yaml`: the element's defaults
-. `values.yaml`: the repository's root settings
-. every `valueFiles` entry in the fleet file, in order
-. `values/clusters/{hub}.yaml`: always added last, never listed. The launcher wrote it in module 2, and you added the operator settings to it in module 3.
-
-The output is ACM Policies in the `pstack` namespace on the hub. PolicyStack runs no controller of its own: the ApplicationSet, Argo CD and ACM do all of this.
-====
-
-== What the Applications contain
-
-Every Application is Synced and Healthy, and every one renders nothing. Three elements ship off: `acm`, `gitops` and `user-monitoring` all have `enabled: false` in their `values.yaml`. The fourth, `upgrade`, ships on but acts only when a fleet file sets `version` or `channel`, and the hub's file sets neither.
-
-Check that no Policy exists yet, in `pstack`, where Argo CD writes them:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-oc get policies.policy.open-cluster-management.io -n pstack
-----
-
-[source,text]
-----
-No resources found in pstack namespace.
-----
-
-You can see exactly which files an Application reads. They match the list in "How a fleet file becomes Applications" above:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-oc get applications.argoproj.io acm-{hub} -n openshift-gitops -o jsonpath='{.spec.source.helm.valueFiles}{"\n"}'
-----
-
-[source,text,subs="attributes+"]
-----
-["values.yaml","../../values.yaml","../../values/clusters/{hub}.yaml"]
-----
-
-The paths are relative to `stack/acm/`. The last entry is the file you edited in module 3. Nothing sits between it and the repository's `values.yaml`, because the hub's fleet file lists no layers yet.
-
-=== The same view in Argo CD
-
-Open link:{argocd_url}[Argo CD,window=_blank] and log in through OpenShift with the user you used for the console. Type `{hub}` in the search box to show the four Applications. Open `user-monitoring-{hub}`: the resource tree has no children, because the chart rendered no objects.
-
-NOTE: If Argo CD shows no Applications while `oc` lists them, your OpenShift user is not in a group the `openshift-gitops` instance maps to an Argo CD role. Everything in this lab can be followed with `oc`, so carry on.
 
 == The hub's two files
 
-In the Workstation tab, read the hub's fleet file. It is still the line the launcher wrote:
+A fleet file enrolls one cluster. A managed cluster's file is `fleet/<cluster>.yaml`. ACM names every hub's own cluster `local-cluster`, so the hub's file is named after the name you gave the launcher instead: `fleet/hubs/{hub}.yaml`. Read it:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -157,18 +80,27 @@ cd ~/fleet
 cat fleet/hubs/{hub}.yaml
 ----
 
+.Expected output
 [source,yaml]
 ----
 revision: main
 ----
 
-Its values file holds the launcher's guard and your operator settings from module 3:
+A fleet file sets two things:
+
+* `revision`: the branch, tag or commit the cluster reads `stack/` and `values/` from.
+* `valueFiles`: the values layers the cluster reads, lowest precedence first. The hub's file lists none yet.
+
+The fleet file itself is always read from `main`. Only a merge to `main` changes what a cluster runs.
+
+The hub's values file holds the launcher's lines and your operator settings:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
 cat values/clusters/{hub}.yaml
 ----
 
+.Expected output
 [source,yaml,subs="attributes+"]
 ----
 include::example$03/values/clusters/demo-hub.yaml[]
@@ -176,28 +108,54 @@ include::example$03/values/clusters/demo-hub.yaml[]
 
 Each file has its own job:
 
-* `fleet/hubs/{hub}.yaml` enrolls the hub and lists the shared layers it reads, the ones a managed cluster in the same environment would list too. It lists none yet. xref:06-build-a-cluster.adoc[Module 6] adds the first.
-* `values/clusters/{hub}.yaml` holds what only this hub gets. It is read after every listed layer, so it overrides them, and it is never listed.
+* `fleet/hubs/{hub}.yaml` lists the shared layers the hub reads.
+* `values/clusters/{hub}.yaml` holds what only this hub gets. It is read after every listed layer, so it wins, and it is never listed.
 
-Everything you have set so far is for the hub alone, which is why the fleet file is still one line.
+== What the Applications render
+
+Nothing yet. `acm`, `gitops` and `user-monitoring` ship with `enabled: false`. `upgrade` ships on but acts only when a fleet file sets `version` or `channel`, and the hub's sets neither. Check that no Policy exists in `pstack`, where Argo CD writes them:
+
+[source,bash,role=execute,subs="attributes+"]
+----
+oc get policies.policy.open-cluster-management.io -n pstack
+----
+
+.Expected output
+[source,text]
+----
+No resources found in pstack namespace.
+----
+
+See which values files an Application reads, in order:
+
+[source,bash,role=execute,subs="attributes+"]
+----
+oc get applications.argoproj.io acm-{hub} -n openshift-gitops -o jsonpath='{.spec.source.helm.valueFiles}{"\n"}'
+----
+
+.Expected output
+[source,text,subs="attributes+"]
+----
+["values.yaml","../../values.yaml","../../values/clusters/{hub}.yaml"]
+----
+
+The paths are relative to `stack/acm/`: the element's defaults, the repository's root `values.yaml`, then the hub's values file, last. Layers from the fleet file would sit between the last two.
+
+=== The same view in Argo CD
+
+Open link:{argocd_url}[Argo CD,window=_blank], click *Log in via OpenShift* and log in as `{openshift_cluster_admin_username}` with password `{openshift_cluster_admin_password}`. Type `{hub}` in the search box to show the four Applications. Open `user-monitoring-{hub}`: the resource tree is empty, because the chart rendered no objects.
+
+NOTE: If Argo CD shows no Applications while `oc` lists them, your user has no Argo CD role. Follow the lab with `oc`; nothing depends on the Argo CD console.
 
 == Turning an element on
 
-An element is on when a layer the cluster reads sets `stack.<element>.enabled: true`. The key is the element name in camelCase: `user-monitoring` becomes `userMonitoring`. Nothing else changes: the Application already exists, and the next merge that turns the element on makes it render Policies. That is the whole workflow for every configuration change in this lab: edit a values file, ship, and every cluster that reads the file gets the change.
+An element is on when a layer the cluster reads sets `stack.<element>.enabled: true`. The key is the element name in camelCase: `user-monitoring` becomes `userMonitoring`. The Application already exists; the merge makes it render Policies. Every configuration change in this lab works this way: edit a values file, ship, and every cluster that reads the file gets the change.
 
-IMPORTANT: Every shipped element enforces by default. A layer that turns an element on changes every cluster that lists it as soon as the PR merges. Read a layer before you add it to a fleet file.
+IMPORTANT: Every shipped element enforces by default. A layer that turns an element on changes every cluster that reads it as soon as the PR merges. Read a layer before you add it to a fleet file.
 
 .What you did
 ****
-[cols="2,1,3"]
-|===
-|File |Lines |What it caused
-
-|None
-|0
-|You read the hub's four Applications, one per element in `stack/`, and the two files they read at `main`: `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml`
-
-|===
-
-No Policy exists and nothing on the cluster changed. The hub is enrolled: from now on, a merged values change is all it takes to configure it. In xref:05-first-config.adoc[the next module] you turn on user workload monitoring with seven lines in `values/clusters/{hub}.yaml`.
+Nothing changed. You saw the hub's four Applications, one per element, and the two files they read: `fleet/hubs/{hub}.yaml` and `values/clusters/{hub}.yaml`. From now on, a merged values change is all it takes to configure the hub.
 ****
+
+Next: xref:05-first-config.adoc[Your first configuration].

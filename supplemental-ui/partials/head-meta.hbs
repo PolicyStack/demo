@@ -1,4 +1,5 @@
 <link rel="icon" href="{{uiRootPath}}/img/favicon.ico" type="image/x-icon">
 <script defer src="{{uiRootPath}}/js/lab-run.js"></script>
-{{!-- Runnable blocks: the theme's gray code background with a link-blue edge, in place of its orange. --}}
-<style>.doc .execute pre.highlight code{background-color:#f2f2f2;box-shadow:inset 3px 0 0 #06c,inset 0 0 1.75px #c7c7c7}</style>
+{{!-- Runnable blocks: the theme's gray code background with a link-blue edge, in place of its orange.
+     Output blocks ([source,text] without Run): white with a dashed border, so nobody mistakes them for commands. --}}
+<style>.doc .execute pre.highlight code{background-color:#f2f2f2;box-shadow:inset 3px 0 0 #06c,inset 0 0 1.75px #c7c7c7}.doc .listingblock:not(.execute) pre.highlight code[data-lang=text]{background-color:#fff;box-shadow:none;border:1px dashed #8a8d90}</style>

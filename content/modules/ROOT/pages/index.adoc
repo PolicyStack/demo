@@ -1,10 +1,14 @@
 = Welcome
 
-PolicyStack is a GitOps framework for OpenShift fleets. A Git repository holds the configuration of every cluster: one fleet file per cluster, plus values files that turn configuration on and set its options. OpenShift GitOps (Argo CD) on the hub renders that configuration into Red Hat Advanced Cluster Management (ACM) Policies, and ACM applies them to each cluster and reports whether the cluster complies. PolicyStack runs no controller of its own: one ApplicationSet you apply from its install chart points the hub's Argo CD at your repository, Argo CD installs the rest of PolicyStack from Git, and ACM applies what Argo CD renders.
+PolicyStack is a GitOps framework for OpenShift fleets. You describe every cluster in one Git repository, and the clusters follow it. PolicyStack runs no controller and keeps no database: it uses OpenShift GitOps and Red Hat Advanced Cluster Management (ACM), the Red Hat products that already manage OpenShift fleets.
 
-In this lab you install it on one OpenShift cluster, the hub `{hub}`, configure that hub from Git, then build a second cluster, `hcp-1`, on the hub's own OpenShift Virtualization from one file, configure both from one shared file, and destroy the new cluster again.
+In this lab:
 
-Keep count as you go. PolicyStack adds 11 objects to the hub, one of them applied by hand, and runs no controller. The hub's fleet file is 3 lines, one of them written by the launcher, and turning on monitoring takes seven lines in the hub's own values file. Preparing the hub to host a cluster takes 16 more lines in that file. Building the cluster then takes a 7-line fleet file plus a 12-line platform layer, and destroying it one more line. Module 17 adds up everything you typed.
+* You create a Git repository on Gitea, the lab's Git server. It holds the PolicyStack framework, the elements, your settings and one file per cluster.
+* Argo CD (OpenShift GitOps) runs on the *hub*, the cluster that manages the others. It reads the repository and keeps one *Argo CD Application* per element and cluster. Each Application renders its element into *ACM Policies*: objects on the hub that say what a cluster must have.
+* ACM applies each Policy to its cluster and reports whether the cluster complies.
+
+Your hub is `{hub}`. You configure it from Git, then build a second cluster, `hcp-1`, from one file, configure both from one shared file, and destroy `hcp-1` again.
 
 == How it fits together
 
@@ -31,52 +35,83 @@ flowchart LR
 
 Three things in the repository drive everything:
 
-* An *element* is a Helm chart under `stack/` that configures one product, such as OpenShift Pipelines or the Compliance Operator. Every element ships turned off, except `upgrade`, which acts only when a fleet file sets `version` or `channel`.
+* An *element* is a Helm chart under `stack/` that configures one product, such as OpenShift Pipelines. An element does nothing until a values layer or a fleet file turns it on.
 * A *values layer* is a YAML file under `values/` that turns elements on and sets their options. Every cluster that reads the layer gets the change.
-* A *fleet file* under `fleet/` describes one cluster: the Git revision it renders from and the layers it reads. A fleet file that also names a hub, an OpenShift version and install settings makes that hub build the cluster. Adding `state: absent` to that file makes the hub destroy the cluster.
+* A *fleet file* under `fleet/` describes one cluster: the Git revision it renders from and the values layers it reads. It can also tell the hub to build the cluster, and later to destroy it.
 
-Everything PolicyStack creates lives on the hub. Only ACM changes clusters, through the Policies. Cluster builds use HyperShift (hosted control planes), which ships with ACM's multicluster engine. A hosted cluster's control plane runs as pods on the hub, and its workers run as virtual machines on the hub's OpenShift Virtualization, which you turn on through PolicyStack in module 06. So `hcp-1` lives on the hub too, and needs no cloud account.
+`hcp-1` is a hosted cluster: its control plane runs as pods on the hub and its workers as virtual machines on the hub's OpenShift Virtualization. It needs no cloud account.
+
+== Lab environment first, then PolicyStack
+
+Module 1 sets up the lab environment: a terminal, a Git server and a stand-in for CI. On your own hub you would use your laptop and GitHub instead. PolicyStack itself starts in module 2: one launcher command, one push, a few lines of settings and one bootstrap command.
 
 == What you will do
+
+Keep count as you go: PolicyStack adds 11 objects to the hub, one of them applied by hand, and runs no controller. The last module adds up every line you typed.
 
 [cols="1,4",options="header"]
 |===
 | Module | What happens
 
-| xref:01-workstation.adoc[01 Your workstation] | Install the tools and log in to the hub
-| xref:02-repository.adoc[02 Create your repository] | Create your fleet repository from a PolicyStack release and push it to Gitea
-| xref:03-install.adoc[03 Install ACM and PolicyStack] | Install ACM, then one bootstrap command lets Argo CD install PolicyStack from your repository
-| xref:04-enroll.adoc[04 The hub's fleet file] | The bootstrap gave the hub one Argo CD Application per element; read the hub's two files and the order its values apply in
-| xref:05-first-config.adoc[05 Your first configuration] | Turn on user workload monitoring with seven lines in the hub's values file, then watch ACM undo a manual change
-| xref:06-build-a-cluster.adoc[06 Build a cluster] | Turn on OpenShift Virtualization and MetalLB on the hub, then a 7-line fleet file starts building `hcp-1`, a hosted cluster on the hub
-| xref:07-operators.adoc[07 Add operators] | Two lines add OpenShift Pipelines to every lab cluster; five more pin its version on the hub
-| xref:08-compliance.adoc[08 Compliance as code] | Run a CIS scan on every lab cluster but `hcp-1` and waive one rule: 12 lines in two files
-| xref:09-guardrails.adoc[09 Mistakes stop at the PR] | Make four common mistakes and watch the validator refuse each one, then write your own element with a test case
-| xref:10-new-cluster.adoc[10 Meet your new cluster] | Log in to `hcp-1`, already configured from the shared layer, and see what runs where on the hub
-| xref:11-change-control.adoc[11 Roll out a change safely] | Pin a cluster to a tag, roll a change out one cluster at a time, roll it back
-| xref:12-handover.adoc[12 Hand ACM and GitOps to PolicyStack] | Two lines let PolicyStack manage the hub's own operators, without reinstalling them
-| xref:13-update.adoc[13 Keep PolicyStack current] | Check for a PolicyStack release and see how an update arrives as a pull request
-| xref:14-removal.adoc[14 Remove configuration safely] | One changed line turns an element off; see what is removed and what stays
-| xref:15-destroy.adoc[15 Destroy the cluster] | One line in the fleet file deletes `hcp-1`, its control plane and its worker VMs
-| xref:16-teardown.adoc[16 Uninstall PolicyStack (optional)] | Remove PolicyStack from the hub
-| xref:17-wrap-up.adoc[17 What you did] | Count what you typed against what it did
+| xref:01-workstation.adoc[01 Your workstation] | Set up the terminal and the lab's Git server
+| xref:02-repository.adoc[02 Create your repository] | Create your repository from a PolicyStack release and push it
+| xref:03-install.adoc[03 Install ACM and PolicyStack] | Install ACM, then one command lets Argo CD install PolicyStack
+| xref:04-enroll.adoc[04 The hub's fleet file] | Read the hub's two files and the order its settings apply in
+| xref:05-first-config.adoc[05 Your first configuration] | Turn on user workload monitoring with seven lines
+| xref:06-build-a-cluster.adoc[06 Build a cluster] | Prepare the hub, then a 7-line fleet file builds `hcp-1`
+| xref:07-operators.adoc[07 Add operators] | Add OpenShift Pipelines to every cluster and pin its version
+| xref:08-compliance.adoc[08 Compliance as code] | Run a CIS scan and waive one rule
+| xref:09-guardrails.adoc[09 Mistakes stop at the PR] | Watch the validator refuse two mistakes, then write your own element
+| xref:10-new-cluster.adoc[10 Meet your new cluster] | Log in to `hcp-1`, already configured
+| xref:11-change-control.adoc[11 Roll out a change safely] | Pin a cluster, roll a change out one cluster at a time, roll it back
+| xref:12-handover.adoc[12 Hand ACM and GitOps to PolicyStack] | Let PolicyStack manage the hub's own operators
+| xref:13-update.adoc[13 Keep PolicyStack current] | See how a PolicyStack update arrives
+| xref:14-removal.adoc[14 Remove configuration safely] | Turn an element off and see what is removed
+| xref:15-destroy.adoc[15 Destroy the cluster] | One line deletes `hcp-1`
+| xref:16-wrap-up.adoc[16 What you did] | Count what you typed against what it did
 |===
 
-The `hcp-1` build runs in the background from module 06 to module 10, so you keep working while it installs. Every Git change after module 02 follows the same rhythm: a branch, an edit and a commit, then one command that validates the change, opens a pull request and merges it.
+`hcp-1` builds in the background from module 06 to module 10, so you keep working while it installs.
 
 == How the screen works
 
-* *Left:* this guide. *Run*, the terminal icon on a command, pastes it into the *Workstation* tab and presses Enter. A command without *Run* either needs a change first or is only for the case the text around it describes: read the text, copy the command, change it if the text says so, then run it.
-* *Right:* the *Workstation* tab, a bash terminal as `lab-user`, running in a pod on the hub. Your home directory is kept if the terminal restarts, and reloading the page reconnects to the same session, so running commands keep running. Scroll with the mouse wheel. If you want more room, open it in its own browser tab: link:{workstation_url}[Workstation,window=_blank]. Both show the same session, so a command you *Run* shows up there too.
-* *Right, Gitea tab:* your Git server, inside this page. The guide's Gitea links open it in a new browser tab instead.
-* *Consoles:* the OpenShift console and Argo CD refuse to load inside this page. Their tabs next to *Workstation*, and the links in the guide, open them in a new browser tab:
-** link:{openshift_console_url}[OpenShift console,window=_blank]: log in with the administrator account that module 01 shows you how to read in the Workstation tab. It is also on your lab order's details page in the Red Hat Demo Platform.
-** link:{gitea_url}[Gitea,window=_blank]: your Git server. You read your password and create the repository in module 02.
-** link:{argocd_url}[Argo CD,window=_blank]: log in with your OpenShift account.
+The guide is on the left. On the right are tabs: *Workstation*, a bash terminal on the hub, and *Gitea*, your Git server.
 
-NOTE: The hub already runs OpenShift GitOps, installed by the lab. It has no ACM yet: you install it in module 03.
+*Running a command.* A block you can run has a blue edge on its left and a *Run* icon, a terminal symbol, at its top right. Click the icon: the guide switches to the Workstation tab, pastes the command and presses Enter.
+
+* Wait for the prompt to come back before you run the next block.
+* A command that keeps running, such as a watch, stops with kbd:[Ctrl+C].
+* A block titled *Expected output* shows what you should see, and one titled *Example only* shows a pattern. Do not run either.
+* A command block without the Run icon needs an edit first, or is only for the situation its text describes. Copy it with the copy icon, change it as the text says, and paste it into the Workstation tab.
+
+The Workstation keeps your home directory if it restarts, and reloading the page reconnects to the same session. For more room, open it in its own browser tab: link:{workstation_url}[Workstation,window=_blank].
+
+The OpenShift console and Argo CD do not load inside this page. Their tabs, and the links in this guide, open them in a new browser tab.
+
+== Credentials
+
+[cols="1,2,2",options="header"]
+|===
+| Where | User | Password
+
+| link:{openshift_console_url}[OpenShift console,window=_blank]
+| `{openshift_cluster_admin_username}`
+| `{openshift_cluster_admin_password}`
+
+| link:{argocd_url}[Argo CD,window=_blank]
+| `{openshift_cluster_admin_username}`
+| `{openshift_cluster_admin_password}`
+
+| link:{gitea_url}[Gitea,window=_blank]
+| `{gitea_user}`
+| `{openshift_cluster_admin_password}`
+|===
+
+In Argo CD, click *Log in via OpenShift* first, then use the OpenShift account.
+
+NOTE: This lab was set up with OpenShift GitOps already running. ACM and PolicyStack are not installed: you install them.
 
 .What you did
 ****
-No files yet. Continue with xref:01-workstation.adoc[Your workstation].
+Nothing yet. Continue with xref:01-workstation.adoc[Your workstation].
 ****

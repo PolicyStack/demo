@@ -1,1 +1,1 @@
-sed -i '/^  pipelines:/,$d' values/clusters/demo-hub.yaml
+sed -i '/^  pipelines:/,/enabled:/ s/enabled: true/enabled: false/' values/environments/lab.yaml

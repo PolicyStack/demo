@@ -12,8 +12,7 @@ gitea:
 maxPods: 500
 
 # The cluster administrator and API URL from the order: deployer.apiUrl comes from the role,
-# openshift.* from the catalog item. Without a password, no Secret is rendered and the learner logs in
-# with a token from the console instead.
+# openshift.* from the catalog item. All three are required. The password is also lab-user's in Gitea.
 deployer:
   apiUrl: ""
 openshift:

@@ -1,21 +1,12 @@
 = Hand ACM and GitOps to PolicyStack
 
-Since xref:03-install.adoc[Install ACM and PolicyStack], two operators on the hub have been outside Git: ACM and
-OpenShift GitOps. The operators chart applied their Subscriptions once with `oc apply` and left. Nothing reconciles
-them. They upgrade on their own within their channels, you cannot pin their versions, and a hand edit stays.
+ACM and OpenShift GitOps are still outside Git: module 03 applied their Subscriptions once, and nothing reconciles them. They upgrade on their own, you cannot pin their versions, and a hand edit stays.
 
-Handover fixes that with one values change. It turns on the `acm` and `gitops` elements for the hub. Their Policies
-take over the Subscriptions, OperatorGroups and the MultiClusterHub that already run, in place. From then on the hub's
-own operators are managed the way the pipelines operator has been since xref:07-operators.adoc[Add operators].
-
-This module follows
-https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/operators.md#hand-the-operators-to-policystack[Hand the operators to PolicyStack,window=_blank]
-in the Operator versions guide.
+This module turns on the `acm` and `gitops` elements for the hub. Their Policies take over the running operators in place, without reinstalling them, and from then on Git manages them like OpenShift Pipelines.
 
 == What changes
 
-After handover the hub gets three new Policies, rendered by the two Applications that have shown Synced with nothing
-to sync since xref:04-enroll.adoc[The hub's fleet file]:
+The hub gets three new Policies, rendered by two Applications that have rendered nothing so far:
 
 [cols="2,1,3"]
 |===
@@ -23,66 +14,25 @@ to sync since xref:04-enroll.adoc[The hub's fleet file]:
 
 |`hub-acm-{hub}`
 |`acm-{hub}`
-|The MultiClusterHub `multiclusterhub` in `open-cluster-management`, including `availabilityConfig` from your layer.
+|The MultiClusterHub `multiclusterhub` in `open-cluster-management`, including `availabilityConfig` from the hub's values file.
 
 |`install-acm-{hub}`
 |`acm-{hub}`
-|OperatorPolicy `install-acm`: the Subscription `advanced-cluster-management` (channel `release-2.17`) and the
-OperatorGroup `open-cluster-management`.
+|The Subscription `advanced-cluster-management` (channel `release-2.17`) and the OperatorGroup `open-cluster-management`.
 
 |`install-gitops-{hub}`
 |`gitops-{hub}`
-|OperatorPolicy `install-gitops`: the Subscription `openshift-gitops-operator` (channel `latest`) and the
-OperatorGroup `openshift-gitops-operator-og`.
+|The Subscription `openshift-gitops-operator` (channel `latest`) and the OperatorGroup `openshift-gitops-operator-og`.
 |===
 
-The `gitops` element has two more Policies, `instance` and `link`. Both stay off: the launcher turned them off when
-it wrote the hub's values file in xref:02-repository.adoc[module 02]. The section <<why-instance-link-off>> explains why.
+The `gitops` element has two more Policies, `instance` and `link`. Both stay off; <<why-instance-link-off>> at the end of this page explains why.
 
-The Operator versions guide asks you to wait with handover until the hub's other Applications have stayed Synced and
-Healthy through a few changes. PolicyStack is delivered by this ACM and this Argo CD, so a bad value in these two
-elements can break the path that would deliver the fix. Every change since xref:05-first-config.adoc[Your first configuration]
-reached the hub through that path, so the condition is met.
-
-== Adoption needs matching names
-
-An OperatorPolicy finds its Subscription by namespace and name. It adopts an operator only when the namespace, the
-OperatorGroup name and the Subscription name match what the element expects. A namespace or Subscription name
-mismatch makes it create a second Subscription instead.
-
-You ran this compatibility check in xref:03-install.adoc[Install ACM and PolicyStack] and wrote the fixes into
-`values/clusters/{hub}.yaml`, the hub's own values file, then. That file is the one you change now. For this hub:
-
-[cols="2,2,2,3"]
-|===
-|Object |The element expects |This hub has |Handled by
-
-|ACM namespace, OperatorGroup, Subscription
-|`open-cluster-management`, `open-cluster-management`, `advanced-cluster-management`
-|The same: the operators chart created them
-|Nothing to do
-
-|GitOps namespace and Subscription
-|`openshift-gitops-operator`, `openshift-gitops-operator`
-|The same: RHDP created them
-|Nothing to do
-
-|GitOps OperatorGroup
-|`openshift-gitops-operator`
-|`openshift-gitops-operator-og`, created by RHDP
-|`operatorGroup.name` in the hub's file, since module 03
-
-|MultiClusterHub `availabilityConfig`
-|`High` (the element default)
-|`Basic`
-|`availabilityConfig: Basic` in the hub's file, since module 03. Without it, handover would switch the hub to `High`.
-|===
+IMPORTANT: PolicyStack is delivered by this ACM and this Argo CD, so a bad value in these two elements can break the path that would deliver the fix. Hand them over only once the hub's other Applications have stayed Synced and Healthy through a few changes, as they have in this lab.
 
 [#record]
 == Record what runs now
 
-To prove afterwards that nothing was reinstalled, take a snapshot of both Subscriptions and their CSVs. This defines a
-small shell function for this session:
+To prove afterwards that nothing was reinstalled, define a shell function that lists both Subscriptions and their CSVs:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -105,9 +55,9 @@ cd ~/fleet
 operators | tee ~/operators-before.txt
 ----
 
-The first two lines are the Subscriptions module 03 applied, both on automatic approval. The rest are the CSVs, the
-installed operator versions, with the time each was created:
+The first two lines are the Subscriptions. The rest are the installed operator versions (CSVs) and when each was created:
 
+.Expected output
 [source,text]
 ----
 open-cluster-management     advanced-cluster-management   release-2.17   Automatic
@@ -117,18 +67,13 @@ openshift-gitops-operator   openshift-gitops-operator     latest         Automat
 
 == Enable the elements
 
-The hub's file already has a `gitops:` map under `stack:`, written by the launcher, and an `acm:` map from module 03.
-Each `enabled: true` has to go inside the map that exists. Appending a second `acm:` or `gitops:` would not merge with
-the first: Helm keeps only the last of two equal keys, so a second `gitops:` would drop the `instance` and `link`
-guard and the OperatorGroup name above it, and the validator only warns about that (POLICY054). Create a branch and
-insert the two lines with one `sed`. Each expression matches a two-space `acm:` or `gitops:` line and adds
-`enabled: true` right below it:
+The hub's values file already has `acm:` and `gitops:` maps under `stack:`. `enabled: true` must go inside each: a second `acm:` or `gitops:` key would replace the first and drop its settings. One `sed` adds the line under each:
 
 [NOTE]
 ====
-If you took the ACM-only path in xref:03-install.adoc[Install ACM and PolicyStack] because your GitOps did not match
-the table, run this instead of the next block. It adds only the `acm` line:
+If you took the ACM-only path in module 03 because the lab's GitOps did not match, copy and run this instead of the next block. It adds only the `acm` line:
 
+.Run only on the ACM-only path
 [source,bash,subs="attributes+"]
 ----
 git switch -c handover
@@ -136,7 +81,7 @@ sed -i -e 's/^  acm:$/&\n    enabled: true/' values/clusters/{hub}.yaml
 git diff
 ----
 
-The `gitops` element stays off, and in the rest of this module expect only `hub-acm-{hub}` and `install-acm-{hub}`.
+The `gitops` element stays off. In the rest of this module expect only `hub-acm-{hub}` and `install-acm-{hub}`.
 ====
 
 [source,bash,role=execute,subs="attributes+"]
@@ -146,6 +91,7 @@ include::example$12/edit.sh[]
 git diff
 ----
 
+.Expected output
 [source,text]
 ----
 ...
@@ -163,12 +109,7 @@ git diff
 ...
 ----
 
-The two new lines turn the two elements on. Every element ships off, so this is the whole switch. The rest of the file
-stays as it was: the Policies render with `availabilityConfig` and `operatorGroup.name` from module 03, and `instance`
-and `link` keep two of the `gitops` element's three Policies off. Only `install` remains.
-
-The hub reads this file last without its fleet file listing it, so no fleet file changes. `hcp-1` never reads it: its
-own file is `values/clusters/hcp-1.yaml`, so `hcp-1` is not affected.
+These two lines are the whole switch. The settings you wrote in module 03 still apply, and `instance` and `link` stay off. `hcp-1` does not read this file, so it is not affected.
 
 Commit and ship:
 
@@ -178,6 +119,7 @@ git add -A && git commit -m "feat: hand ACM and GitOps to PolicyStack on {hub}"
 ship "feat: hand ACM and GitOps to PolicyStack on {hub}"
 ----
 
+.Expected output
 [source,text,subs="attributes+"]
 ----
 ...
@@ -185,35 +127,16 @@ ok: no findings
 merged PR #...: feat: hand ACM and GitOps to PolicyStack on {hub} (...)
 ----
 
-[#why-instance-link-off]
-== Why instance and link stay off
-
-The `instance` Policy manages the Argo CD instance `openshift-gitops` in the `openshift-gitops` namespace. That
-instance runs the PolicyStack ApplicationSets, every Application you have watched in this lab, and the lab's own
-`policystack-lab` Application. RHDP created it and configures it.
-
-If PolicyStack reconciled it, a bad value in Git could break Argo CD, and the fix would have to travel through the
-Argo CD it had broken. The Operator versions guide's rule: never let PolicyStack reconcile the Argo CD that delivers
-it. `link` adds a console link to that instance and waits for `instance`. Left on, it would stay Pending forever.
-
-`install` stays on. It manages the GitOps operator's Subscription and OperatorGroup, not the Argo CD instance.
-
-NOTE: You did not write these two settings. The launcher writes them into `values/clusters/<hub>.yaml` whenever you give
-it a hub name, as it did in xref:02-repository.adoc[module 02], so every hub starts with the guard in place
-(link:{ps_docs}/reference/fleet/#hub-file[Hub file,window=_blank]). They changed nothing while `gitops` was off.
-
 == Watch the takeover
 
-`ship` already asked Argo CD to read the merge. The ACM and GitOps Applications already exist, so there is no new
-Application to wait for: both sync the merge.
-
-Check the hub's copies of the Policies. Run it again until all three say Compliant:
+Check the hub's copies of the Policies. Run it again until all three say `Compliant`:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
 oc get policies.policy.open-cluster-management.io -n local-cluster | grep -E 'acm|gitops'
 ----
 
+.Expected output
 [source,text,subs="attributes+"]
 ----
 pstack.hub-acm-{hub}          enforce   Compliant   ...
@@ -221,14 +144,14 @@ pstack.install-acm-{hub}      enforce   Compliant   ...
 pstack.install-gitops-{hub}   enforce   Compliant   ...
 ----
 
-`hub-acm-{hub}` depends on `install-acm-{hub}`, so it can show Pending first. Then the two Applications report
-Healthy, which is Argo CD's summary of their Policies' compliance:
+`hub-acm-{hub}` waits for `install-acm-{hub}`, so it can show `Pending` first. Then both Applications turn Healthy:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
 oc get applications.argoproj.io acm-{hub} gitops-{hub} -n openshift-gitops
 ----
 
+.Expected output
 [source,text,subs="attributes+"]
 ----
 NAME              SYNC STATUS   HEALTH STATUS
@@ -236,15 +159,12 @@ acm-{hub}      Synced        Healthy
 gitops-{hub}   Synced        Healthy
 ----
 
-Open link:{argocd_url}[Argo CD,window=_blank] and click `acm-{hub}`: the tree that was empty now shows the Placement,
-the PlacementBinding and the two Policies. The ACM console's Governance page shows the same three Policies, as in
-xref:05-first-config.adoc[Your first configuration].
+In link:{argocd_url}[Argo CD,window=_blank], click `acm-{hub}`: the tree that was empty now shows the Placement, the PlacementBinding and the two Policies.
 
 .If `install-acm-{hub}` or `install-gitops-{hub}` stays NonCompliant
 [%collapsible]
 ====
-NonCompliant on an `install` Policy means a name in the compatibility table does not match. Read each template's last
-message:
+A name on the hub does not match what the element expects (see _Why nothing is installed twice_ below). Read each template's last message:
 
 [source,bash,role=execute,subs="attributes+"]
 ----
@@ -252,8 +172,7 @@ oc get policies.policy.open-cluster-management.io pstack.install-gitops-{hub} -n
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}\{end}'
 ----
 
-Fix the override in `values/clusters/{hub}.yaml` on a new branch and ship it. For the GitOps operator the usual cause is
-the OperatorGroup name: compare `operatorGroup.name` with `oc get operatorgroups -n openshift-gitops-operator`.
+Fix the override in `values/clusters/{hub}.yaml` on a new branch and ship it. For GitOps the usual cause is the OperatorGroup name: compare `operatorGroup.name` with `oc get operatorgroups -n openshift-gitops-operator`.
 ====
 
 == Nothing was reinstalled
@@ -265,37 +184,43 @@ Take the snapshot again and compare. The workstation has no `diff`, so git compa
 git --no-pager diff --no-index ~/operators-before.txt <(operators) && echo "no change"
 ----
 
+.Expected output
 [source,text]
 ----
 no change
 ----
 
-Same Subscriptions, same channels, same approval mode, same CSVs with the same creation times. The Policies adopted
-what was running. If `operators` is not defined any more (a new shell after a workstation reload), run the first block
-in <<record>> again.
+Same Subscriptions, channels and CSVs, with the same creation times: the Policies adopted what was running. If `operators` is not defined any more (a new shell), run the first block in <<record>> again.
 
-NOTE: If the diff shows a newer CSV, OLM installed an upgrade from the channel while you worked. That is the automatic
-approval module 03 set, not the handover.
+NOTE: If the diff shows a newer CSV, OLM installed an upgrade from the channel while you worked. That comes from automatic approval, not from the handover.
 
-The approval mode stays `Automatic` because the element ships with an empty `versions` list. In that case the
-OperatorPolicy keeps the Subscription on automatic approval and OLM keeps following the channel, as before. What
-changed is that Git now decides. A version pin for ACM or GitOps is now a values change, reviewed in a PR, exactly like the
-pipelines pin in xref:07-operators.adoc[Add operators]. For ACM the key is `stack.acm.operatorPolicies.acm.versions`.
-The
-https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/operators.md[Operator versions guide,window=_blank]
-covers pins, channel changes and bumps.
+Approval stays `Automatic` because the elements pin no versions. The difference is that Git now decides: pinning ACM or GitOps is a values change in a PR, like the Pipelines pin in module 07. For ACM the key is `stack.acm.operatorPolicies.acm.versions`.
 
-WARNING: Do not rerun the operators chart loop from module 03 after handover. `oc apply` writes the channel and
-automatic approval from whatever values you pass. The `install` Policies change them back, but in between OLM can
-follow the wrong channel or approve an upgrade past a `versions` pin.
+WARNING: Do not rerun the operators chart command from module 03 now. `oc apply` would write its own channel and approval; the `install` Policies change them back, but in between OLM can follow the wrong channel or approve an upgrade past a version pin.
 
-.How to undo a handover
+[#why-instance-link-off]
+== Why instance and link stay off
+
+The `instance` Policy manages the Argo CD instance `openshift-gitops` in namespace `openshift-gitops`. That instance runs PolicyStack: its ApplicationSets, every Application you have watched in this lab, and the Application that set up this lab. The lab came with that instance already running and configured.
+
+If PolicyStack managed that instance, a bad value in Git could break Argo CD, and the fix would have to travel through the Argo CD it had broken. So the rule is: PolicyStack never manages the Argo CD that delivers it. On your own hub, manage that instance outside PolicyStack, as this lab does.
+
+`link` adds a console link to that instance and waits for `instance`. With `instance` off, `link` would stay `Pending` forever.
+
+`install` stays on. It manages the GitOps operator's Subscription and OperatorGroup, not the Argo CD instance.
+
+You did not write these two settings. The launcher writes them into the hub's values file whenever you give it a hub name, so every hub starts with them. They changed nothing while `gitops` was off; now that it is on, they keep `instance` and `link` off and leave only `install`.
+
+.Why nothing is installed twice (optional)
 [%collapsible]
 ====
-Set `enabled: false` on either element in `values/clusters/{hub}.yaml` and ship. Argo CD prunes that element's Policies,
-Placement and PlacementBinding from the hub. Nothing on the cluster is deleted: no shipped element sets ACM's
-`pruneObjectBehavior`, and it does not apply to an OperatorPolicy anyway. The operators and the MultiClusterHub keep
-running, unmanaged again, and an unpinned operator keeps upgrading along its channel. You do not need this in the lab.
+An OperatorPolicy adopts an operator only when its namespace, OperatorGroup name and Subscription name match what the element expects. A mismatch makes it create a second Subscription. On this hub every name matches except one: the lab created GitOps' OperatorGroup as `openshift-gitops-operator-og`, not `openshift-gitops-operator`. In module 03 you wrote that name into the hub's values file as `operatorGroup.name`, together with `availabilityConfig: Basic`, without which handover would switch the MultiClusterHub to the element default, `High`.
+====
+
+.How to undo a handover (optional)
+[%collapsible]
+====
+Set `enabled: false` on either element in `values/clusters/{hub}.yaml` and ship. Argo CD removes that element's Policies. The operators and the MultiClusterHub keep running, unmanaged again. You do not need this in the lab.
 ====
 
 .What you did
@@ -306,7 +231,8 @@ running, unmanaged again, and an unpinned operator keeps upgrading along its cha
 
 |`values/clusters/{hub}.yaml`
 |+2 (50 in all)
-|Three Policies now manage ACM, GitOps and the MultiClusterHub from Git. Nothing was reinstalled and `hcp-1`
-did not change.
+|Three Policies now manage ACM, GitOps and the MultiClusterHub from Git. Nothing was reinstalled and `hcp-1` did not change.
 |===
 ****
+
+More: link:https://github.com/PolicyStack/PolicyStack/blob/{ps_start_version}/docs/guides/operators.md#hand-the-operators-to-policystack[Hand the operators to PolicyStack,window=_blank], link:{ps_docs}/reference/fleet/#hub-file[Hub file,window=_blank].
