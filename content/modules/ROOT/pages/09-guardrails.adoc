@@ -2,7 +2,7 @@
 
 Every change you shipped so far passed `mise run validate` first: `ship` runs it and stops when it fails. The validator renders every element for every fleet file the way Argo CD will, then checks your files and the result. It never talks to a cluster.
 
-Most mistakes are silent: Helm ignores a key nothing reads, and a line in a shared layer can change clusters whose fleet files nobody touched. In this module you make two such mistakes and watch the validator reject each one before it leaves your workstation. Then you write an element of your own, with a test case.
+Most mistakes are silent: Helm ignores a key nothing reads, and a line in a shared layer can change clusters whose fleet files nobody touched. In this module you make two such mistakes and watch the validator reject each one before it leaves your workstation.
 
 `hcp-1` keeps building in the background. None of the mistakes reaches Gitea or the hub.
 
@@ -160,168 +160,6 @@ Deleted branch mistakes (was ...).
 
 NOTE: On GitHub, the same validator runs in the CI workflow on every pull request. Make `ci` a required check in the repository's ruleset, and a pull request with any of these mistakes cannot merge. In this lab, `ship` plays that role.
 
-== Write your own element
-
-Every element so far came from PolicyStack's catalog. An element is a small Helm chart in `stack/<element>/` that renders ACM Policies, and you can write your own. This one puts a banner across the top of the web console on every lab cluster.
-
-=== Create it
-
-[source,bash,role=execute,subs="attributes+"]
-----
-cd ~/fleet
-git switch -c banner
-mise run new-element banner "Web console notification banner"
-----
-
-.Expected output
-[source,text]
-----
-...
-Created stack/banner, values key stack.banner. Next steps: https://policystk.io/develop/elements/#workflow
-----
-
-`new-element` copies PolicyStack's sample element to `stack/banner/`. You change two kinds of file:
-
-* `values.yaml` lists the element's Policies and the settings a layer can change.
-* `converters/<policy>/<template>.yaml` holds the manifests each Policy keeps on the cluster.
-
-The sample installs an operator. A banner needs none, so delete the sample's converters and replace `values.yaml`:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-include::example$09/edit.sh[]
-cat > stack/banner/values.yaml <<'EOF'
-include::example$09/stack/banner/values.yaml[]
-EOF
-----
-
-* `enabled: false`: like every element, it does nothing until a layer turns it on.
-* `default.remediationAction: enforce`: ACM creates the banner and puts it back if someone changes it.
-* `config`: the settings a layer may change, with defaults. POLICY035, the rule from mistake 1, rejects any other key. The comment above each key becomes its row in the element's `README.md`.
-* `policies.config.templates.banner-instance`: one Policy, `config-banner-<cluster>`, rendered from `converters/config/banner-instance.yaml`.
-
-Now the converter: the manifest to keep on the cluster, written as a Helm template. `.Config` holds the `config` settings after every layer is merged:
-
-[source,bash,role=execute]
-----
-cat > stack/banner/converters/config/banner-instance.yaml <<'EOF'
-include::example$09/stack/banner/converters/config/banner-instance.yaml[]
-EOF
-----
-
-Preview it:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-mise run preview banner --cluster {hub}
-----
-
-.Expected output
-[source,text]
-----
-...
-ok: no findings
-==> /tmp/tmp.../hubs/demo-hub/banner.evaluated.yaml <==
----
-# config-banner-instance (musthave)
-apiVersion: console.openshift.io/v1
-kind: ConsoleNotification
-metadata:
-  name: banner
-spec:
-  backgroundColor: '#0088ce'
-  location: BannerTop
-  text: Managed by PolicyStack
-...
-----
-
-=== Test it
-
-When `stack/<element>/tests.yaml` exists, `mise run validate` runs its cases first, so `ship` runs them on every change and a failing case stops it. `mise run test` runs the cases alone:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-cat > stack/banner/tests.yaml <<'EOF'
-include::example$09/stack/banner/tests.yaml[]
-EOF
-mise run test --element banner
-----
-
-.Expected output
-[source,text]
-----
-...
-ok   banner/custom
-1 passed, 0 failed
-----
-
-A case renders only this element, from its `values.yaml` plus the case's `values`. `expected` lists objects the element must hand ACM, with at least the fields shown.
-
-The README still describes the sample. Regenerate it after every change to `values.yaml`:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-uv run tools/doc-generator.py --element banner
-----
-
-.Expected output
-[source,text]
-----
-updated stack/banner/README.md
-----
-
-=== Turn it on
-
-Turn it on in the layer every lab cluster reads, in the same pull request as the element: without `stack/banner` on `main`, the new key would fail POLICY035.
-
-[source,bash,role=execute,subs="attributes+"]
-----
-cat >> values/environments/lab.yaml <<'EOF'
-include::example$09/values/environments/lab.yaml[]
-EOF
-git add -A && git commit -m "feat: add a console banner element for every lab cluster"
-ship "feat: add a console banner element for every lab cluster"
-----
-
-.Expected output
-[source,text]
-----
-ok   banner/custom
-...
-ok: no findings
-...
-merged PR #...: feat: add a console banner element for every lab cluster (...)
-----
-
-`text` in the layer overrides the element's default; `location` and `backgroundColor` keep theirs. Argo CD creates `banner-{hub}` for the new directory, and its Policy enforces the banner. Watch it until it is Compliant, then press kbd:[Ctrl+C]:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-oc get policies.policy.open-cluster-management.io -n pstack -w | grep --line-buffered banner
-----
-
-.Expected output
-[source,text,subs="attributes+"]
-----
-config-banner-{hub}   enforce   NonCompliant   ...
-config-banner-{hub}   enforce   Compliant      ...
-----
-
-If `hcp-1` has already joined the hub, `config-banner-hcp-1` is listed too. Read the banner back from the hub:
-
-[source,bash,role=execute,subs="attributes+"]
-----
-oc get consolenotification banner -o jsonpath='{.spec.text}{"\n"}'
-----
-
-.Expected output
-[source,text]
-----
-Lab cluster managed by PolicyStack: change it in Git
-----
-
-Reload the link:{openshift_console_url}[OpenShift console,window=_blank]: the banner is across the top of every page. `hcp-1` gets the same banner when it joins.
-
 .What you did
 ****
 [cols="2,1,3"]
@@ -331,17 +169,9 @@ Reload the link:{openshift_console_url}[OpenShift console,window=_blank]: the ba
 |`values/environments/lab.yaml`
 |1, twice, reverted
 |POLICY035 caught a misspelt element; POLICY034 caught an upgrade hidden in a shared layer.
-
-|`stack/banner/`
-|48 in 3 files
-|Your own element: `values.yaml`, one converter and one test case.
-
-|`values/environments/lab.yaml`
-|4
-|The banner on every lab cluster.
 |===
 
-Two one-line mistakes, each stopped on your workstation with the file to fix. None reached Gitea. Then one pull request added your own element and turned it on for every lab cluster.
+Two one-line mistakes, each stopped on your workstation with the file to fix. None reached Gitea.
 ****
 
-Next: xref:10-new-cluster.adoc[Meet your new cluster].
+Next: xref:10-write-an-element.adoc[Write your own element].

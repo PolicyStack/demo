@@ -15,7 +15,7 @@ asciidoc:
     openshift_console_url: https://console-openshift-console.apps.cluster-abc123.example.com
     openshift_cluster_admin_username: admin
     openshift_cluster_admin_password: example-password
-    # ps_start_version is the release the learner installs, ps_version the release module 13 updates
+    # ps_start_version is the release the learner installs, ps_version the release module 14 updates
     # to. Renovate raises ps_version. ps_start_version and ps_docs are raised by hand: README.md,
     # "Keeping the lab current".
     ps_start_version: v2.1.0

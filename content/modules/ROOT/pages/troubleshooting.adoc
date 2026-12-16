@@ -43,7 +43,7 @@ oc login -u "$OPENSHIFT_ADMIN_USER" -p "$OPENSHIFT_ADMIN_PASSWORD" "$OPENSHIFT_A
 
 A PolicyStack release that was just tagged answers 404 until its validator is uploaded. Wait a few minutes, then run `mise install` again. If it keeps answering 404, tell your lab administrator.
 
-The same 404 can appear inside `mise run validate`, `ship` or `mise run update` after an update in xref:13-update.adoc[Keep PolicyStack current]. The fix is the same: wait, then run the command again.
+The same 404 can appear inside `mise run validate`, `ship` or `mise run update` after an update in xref:14-update.adoc[Keep PolicyStack current]. The fix is the same: wait, then run the command again.
 
 == Shipping a change
 
@@ -189,7 +189,7 @@ Ask one Application to re-read its revision now:
 oc annotate applications.argoproj.io <element>-<cluster> -n openshift-gitops argocd.argoproj.io/refresh=normal --overwrite
 ----
 
-NOTE: A cluster whose fleet file pins `revision` to a tag, as `hcp-1` does in xref:11-change-control.adoc[Roll out a change safely], does not take changes merged to `main` until you move the pin. This is what the pin is for.
+NOTE: A cluster whose fleet file pins `revision` to a tag, as `hcp-1` does in xref:12-change-control.adoc[Roll out a change safely], does not take changes merged to `main` until you move the pin. This is what the pin is for.
 
 === The ApplicationSet reports an error
 
@@ -534,7 +534,7 @@ An entry `autoImportDisabled` with value `"true"` stops the import. The lab does
 
 You need this only to change a value that is fixed at create, such as `controllerAvailabilityPolicy`:
 
-. Add `state: absent` under `hub: {hub}` in `fleet/hcp-1.yaml`, change nothing else, and ship, as in xref:15-destroy.adoc[Destroy the cluster].
+. Add `state: absent` under `hub: {hub}` in `fleet/hcp-1.yaml`, change nothing else, and ship, as in xref:16-destroy.adoc[Destroy the cluster].
 . Wait until `absent-lifecycle-hcp-1` is Compliant:
 +
 [source,bash,role=execute]

@@ -53,7 +53,7 @@ The workstation's Route has no login of its own, the same as Showroom's built-in
 |---|---|
 | `site.yml`, `ui-config.yml`, `content/` | The Showroom guide (Antora). RHDP requires these at the root |
 | `supplemental-ui/` | Additions to Showroom's theme: the Run button for the Workstation tab and the runnable blocks' colour |
-| `content/antora.yml` | Lab attributes. `ps_start_version` is the PolicyStack release the learner installs; `ps_version` is the release module 13 updates to |
+| `content/antora.yml` | Lab attributes. `ps_start_version` is the PolicyStack release the learner installs; `ps_version` is the release module 14 updates to |
 | `content/modules/ROOT/examples/` | Every file the learner writes, included by the pages and validated by CI |
 | `deploy/bootstrap/` | Helm chart the order's path points at |
 | `deploy/lab/` | Plain manifests: Gitea and the workstation |
@@ -93,7 +93,7 @@ A release found broken is fixed forward with the next patch. Never move or delet
 
 | PR | Title type | What to check |
 |---|---|---|
-| A new PolicyStack release in `ps_version`, an hour after its tag | `feat` | CI's `lab-path` runs module 13's update to it, before module 14. Read the release notes and diff what the guide follows (below) |
+| A new PolicyStack release in `ps_version`, an hour after its tag | `feat` | CI's `lab-path` runs module 14's update to it, before module 15. Read the release notes and diff what the guide follows (below) |
 | Image digests and patch releases in `deploy/` | `fix` | One test order, the release's own |
 | GitHub Actions | `chore` | CI passes |
 

@@ -61,17 +61,18 @@ Keep count as you go: PolicyStack adds 11 objects to the hub, one of them applie
 | xref:06-build-a-cluster.adoc[06 Build a cluster] | Prepare the hub, then a 7-line fleet file builds `hcp-1`
 | xref:07-operators.adoc[07 Add operators] | Add OpenShift Pipelines to every cluster and pin its version
 | xref:08-compliance.adoc[08 Compliance as code] | Run a CIS scan and waive one rule
-| xref:09-guardrails.adoc[09 Mistakes stop at the PR] | Watch the validator refuse two mistakes, then write your own element
-| xref:10-new-cluster.adoc[10 Meet your new cluster] | Log in to `hcp-1`, already configured
-| xref:11-change-control.adoc[11 Roll out a change safely] | Pin a cluster, roll a change out one cluster at a time, roll it back
-| xref:12-handover.adoc[12 Hand ACM and GitOps to PolicyStack] | Let PolicyStack manage the hub's own operators
-| xref:13-update.adoc[13 Keep PolicyStack current] | See how a PolicyStack update arrives
-| xref:14-removal.adoc[14 Remove configuration safely] | Turn an element off and see what is removed
-| xref:15-destroy.adoc[15 Destroy the cluster] | One line deletes `hcp-1`
-| xref:16-wrap-up.adoc[16 What you did] | Count what you typed against what it did
+| xref:09-guardrails.adoc[09 Mistakes stop at the PR] | Watch the validator refuse two mistakes and preview a change
+| xref:10-write-an-element.adoc[10 Write your own element] | Write an element that puts a banner in every lab console, with a test case
+| xref:11-new-cluster.adoc[11 Meet your new cluster] | Log in to `hcp-1`, already configured
+| xref:12-change-control.adoc[12 Roll out a change safely] | Pin a cluster, roll a change out one cluster at a time, roll it back
+| xref:13-handover.adoc[13 Hand ACM and GitOps to PolicyStack] | Let PolicyStack manage the hub's own operators
+| xref:14-update.adoc[14 Keep PolicyStack current] | See how a PolicyStack update arrives
+| xref:15-removal.adoc[15 Remove configuration safely] | Turn an element off and see what is removed
+| xref:16-destroy.adoc[16 Destroy the cluster] | One line deletes `hcp-1`
+| xref:17-wrap-up.adoc[17 What you did] | Count what you typed against what it did
 |===
 
-`hcp-1` builds in the background from module 06 to module 10, so you keep working while it installs.
+`hcp-1` builds in the background from module 06 to module 11, so you keep working while it installs.
 
 == How the screen works
 

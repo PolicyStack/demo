@@ -87,7 +87,7 @@ The `gitops` element stays off. In the rest of this module expect only `hub-acm-
 [source,bash,role=execute,subs="attributes+"]
 ----
 git switch -c handover
-include::example$12/edit.sh[]
+include::example$13/edit.sh[]
 git diff
 ----
 
