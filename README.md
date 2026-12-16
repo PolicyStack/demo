@@ -7,7 +7,7 @@ Nothing is preinstalled for the learner beyond what the guide needs: a Git serve
 ## Ordering
 
 <!-- x-release-please-start-version -->
-Each learner needs one RHDP order, **Field Content CI**: repository `https://github.com/PolicyStack/demo.git`, revision `lab-2.1.1` (the [latest release](https://github.com/PolicyStack/demo/releases/latest)), path `deploy/bootstrap`, **Deploy Showroom** ticked. No cloud account: the second cluster runs on the hub.
+Each learner needs one RHDP order, **Field Content CI**: repository `https://github.com/PolicyStack/demo.git`, revision `lab-2.1.2` (the [latest release](https://github.com/PolicyStack/demo/releases/latest)), path `deploy/bootstrap`, **Deploy Showroom** ticked. No cloud account: the second cluster runs on the hub.
 <!-- x-release-please-end -->
 
 The path is required. Left blank, the order renders `field-content` with an empty `path`, and Argo CD rejects it with `spec.source.repoURL and either spec.source.path or spec.source.chart are required`. To fix an order without reordering: `oc patch application field-content -n openshift-gitops --type merge -p '{"spec":{"source":{"path":"deploy/bootstrap"}}}'`.
