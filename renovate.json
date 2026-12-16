@@ -4,7 +4,7 @@
   "kubernetes": { "managerFilePatterns": ["/^deploy/lab/.+\\.yaml$/"] },
   "customManagers": [
     {
-      "description": "The PolicyStack release module 13 updates to. ps_start_version and ps_docs are raised by hand",
+      "description": "The PolicyStack release module 14 updates to. ps_start_version and ps_docs are raised by hand",
       "customType": "regex",
       "managerFilePatterns": ["/^content/antora\\.yml$/"],
       "matchStrings": ["\\sps_version: (?<currentValue>v\\S+)"],

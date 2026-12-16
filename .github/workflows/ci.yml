@@ -116,18 +116,18 @@ jobs:
           for d in "$ex"/*/; do
             n=$(basename "$d")
             echo "::group::examples/$n"
-            # Module 13: the update to ps_version, when Renovate has raised it, merged before module 14 as
+            # Module 14: the update to ps_version, when Renovate has raised it, merged before module 15 as
             # in the lab. A failure here is a release the guide cannot update to as written, such as a
             # required stop: see README.md#releasing.
-            if [ "$n" = 14 ] && [ -z "$PS_VERSION" ] && [ "$TO" != "$V" ]; then
+            if [ "$n" = 15 ] && [ -z "$PS_VERSION" ] && [ "$TO" != "$V" ]; then
               mise run update --to "$TO"
               git switch -q main && git merge -q --ff-only "policystack/update-$TO"
             fi
             git switch -q -c "lab-$n"
             [ "$n" != 06a ] || mise run ps -- add virtualization metallb
             [ "$n" != 07 ] || mise run ps -- add pipelines compliance
-            # Module 09 writes its own element: scaffold first, README after its files, as the guide does.
-            [ "$n" != 09 ] || mise run new-element banner "Web console notification banner"
+            # Module 10 writes its own element: scaffold first, README after its files, as the guide does.
+            [ "$n" != 10 ] || mise run new-element banner "Web console notification banner"
             [ ! -f "$d/edit.sh" ] || bash -euo pipefail "$d/edit.sh"
             for src in "$d"**/*.yaml; do
               f=${src#"$d"}
@@ -135,24 +135,24 @@ jobs:
               # An indented first line marks a fragment the guide appends with `cat >>`.
               if [ "$(head -c1 "$src")" = " " ]; then render "$src" >> "$f"; else render "$src" > "$f"; fi
             done
-            [ "$n" != 09 ] || mise x -- uv run tools/doc-generator.py --element banner
+            [ "$n" != 10 ] || mise x -- uv run tools/doc-generator.py --element banner
             git add -A
             git diff --cached --quiet || git commit -qm "lab: examples/$n"
             mise run validate
-            if [ "$n" = 09 ]; then
+            if [ "$n" = 10 ]; then
               # The README is current, and the guide's test case ran and passed.
               mise x -- uv run tools/doc-generator.py --check
               mise run test --element banner | grep '^ok   banner/custom$' > /dev/null
             fi
-            # The banner stays on for every lab cluster from module 09 on.
-            case $n in 09 | 12 | 14) yq -e '.stack.banner.enabled' values/environments/lab.yaml > /dev/null ;; esac
+            # The banner stays on for every lab cluster from module 10 on.
+            case $n in 10 | 13 | 15) yq -e '.stack.banner.enabled' values/environments/lab.yaml > /dev/null ;; esac
             # Every module keeps the launcher's guard: PolicyStack never reconciles its own Argo CD.
             yq -e '.stack.gitops.policies.instance.enabled == false and .stack.gitops.policies.link.enabled == false' \
               "values/clusters/$HUB.yaml" > /dev/null
-            # The handover's two lines survive module 14's edit.
-            case $n in 12 | 14) yq -e '.stack.acm.enabled and .stack.gitops.enabled' "values/clusters/$HUB.yaml" > /dev/null ;; esac
-            # The hub keeps hosting hcp-1 through module 14's edit.
-            case $n in 06a | 07 | 08a | 08b | 12 | 14)
+            # The handover's two lines survive module 15's edit.
+            case $n in 13 | 15) yq -e '.stack.acm.enabled and .stack.gitops.enabled' "values/clusters/$HUB.yaml" > /dev/null ;; esac
+            # The hub keeps hosting hcp-1 through module 15's edit.
+            case $n in 06a | 07 | 08a | 08b | 13 | 15)
               yq -e '.stack.virtualization.enabled and .stack.metallb.policies.addressing.enabled' "values/clusters/$HUB.yaml" > /dev/null ;;
             esac
             if [ "$n" = 03 ]; then

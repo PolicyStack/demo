@@ -22,7 +22,7 @@ oc get policies.policy.open-cluster-management.io -n local-cluster pstack.presen
   -o jsonpath='{range .status.details[*]}{.templateMeta.name}{": "}{.history[0].message}{"\n"}\{end}'
 ----
 
-`present-ready-hcp-1` with `Waiting for the control plane and every NodePool to reach version` means HyperShift is still working. Do not wait for it. Modules 12 and 13 do not need `hcp-1`: do them now, come back to this module, then do module 11 and continue with module 14.
+`present-ready-hcp-1` with `Waiting for the control plane and every NodePool to reach version` means HyperShift is still working. Do not wait for it. Modules 13 and 14 do not need `hcp-1`: do them now, come back to this module, then do module 12 and continue with module 15.
 
 If the messages stop changing between checks, see xref:troubleshooting.adoc[Troubleshooting].
 ====

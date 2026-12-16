@@ -14,15 +14,16 @@
 * xref:07-operators.adoc[7. Add operators]
 * xref:08-compliance.adoc[8. Compliance as code]
 * xref:09-guardrails.adoc[9. Mistakes stop at the PR]
-* xref:10-new-cluster.adoc[10. Meet your new cluster]
+* xref:10-write-an-element.adoc[10. Write your own element]
+* xref:11-new-cluster.adoc[11. Meet your new cluster]
 
 .Operate
-* xref:11-change-control.adoc[11. Roll out a change safely]
-* xref:12-handover.adoc[12. Hand ACM and GitOps to PolicyStack]
-* xref:13-update.adoc[13. Keep PolicyStack current]
-* xref:14-removal.adoc[14. Remove configuration safely]
-* xref:15-destroy.adoc[15. Destroy the cluster]
-* xref:16-wrap-up.adoc[16. What you did]
+* xref:12-change-control.adoc[12. Roll out a change safely]
+* xref:13-handover.adoc[13. Hand ACM and GitOps to PolicyStack]
+* xref:14-update.adoc[14. Keep PolicyStack current]
+* xref:15-removal.adoc[15. Remove configuration safely]
+* xref:16-destroy.adoc[16. Destroy the cluster]
+* xref:17-wrap-up.adoc[17. What you did]
 
 .Help
 * xref:troubleshooting.adoc[Troubleshooting]

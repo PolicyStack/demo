@@ -324,4 +324,4 @@ endif::[]
 * Your repository changes only when you run the update and merge it.
 ****
 
-Next: xref:14-removal.adoc[Remove configuration safely].
+Next: xref:15-removal.adoc[Remove configuration safely].

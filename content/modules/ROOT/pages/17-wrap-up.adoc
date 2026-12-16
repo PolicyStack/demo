@@ -8,7 +8,7 @@ You configured two OpenShift clusters, built one and destroyed it again, and eve
 
 == The totals
 
-* *Six files, 94 lines of YAML, 14 of them written by the launcher.* After module 12 they held the whole configuration of both clusters, including how to build one of them. Not counting the optional steps, you typed or changed 86 lines in {lab-prs} pull requests, and `ship` validated every one before it merged.
+* *Six files, 94 lines of YAML, 14 of them written by the launcher.* After module 13 they held the whole configuration of both clusters, including how to build one of them. Not counting the optional steps, you typed or changed 86 lines in {lab-prs} pull requests, and `ship` validated every one before it merged.
 * *One element of your own, 48 lines in three files.* A converter, its settings and a test case that runs before every merge. An update never touches it.
 * *One layer, every cluster.* `values/environments/lab.yaml` configured the hub and `hcp-1` together, and a 4-line file kept one element off `hcp-1`. The new cluster needed no step of its own after it joined.
 * *A cluster is a file.* Once 16 lines had prepared the hub to host it, a 7-line fleet file and a 12-line platform layer built a cluster. One added line destroyed it.
@@ -21,7 +21,7 @@ No scripts on the clusters:: The elements you used render only ACM Policies. Non
 No console clicks to configure anything:: You opened the consoles to log in and to look. Apart from two Secrets and one `oc patch`, every change was a file in Git: reviewed, repeatable and revertible.
 No bot or hosted service:: PolicyStack changes in your repository only when you run `mise run ps \-- update` and merge the result.
 
-NOTE: If you skipped xref:15-destroy.adoc[Destroy the cluster], `hcp-1` still runs on the hub and uses its CPU, memory and storage until you destroy it or the lab is deleted.
+NOTE: If you skipped xref:16-destroy.adoc[Destroy the cluster], `hcp-1` still runs on the hub and uses its CPU, memory and storage until you destroy it or the lab is deleted.
 
 == Removing PolicyStack
 
@@ -51,7 +51,7 @@ Do it for real on GitHub::
 The steps are the ones you followed here. On GitHub you also get what Gitea could not give you in this lab: a Render Diff comment on every PR, and the required `ci` and `pr-title` checks in place of `ship`. See link:{ps_docs}/reference/ci/#required-checks[Required checks,window=_blank].
 
 Pick more elements::
-The link:https://github.com/PolicyStack/PolicyStack/tree/{ps_start_version}/stack[element catalog,window=_blank] holds every element at `{ps_start_version}`, each with a README that lists its settings. Add one with `mise run ps \-- add <element>` and turn it on in a layer. To write your own, see xref:09-guardrails.adoc#_write_your_own_element[module 09] and link:{ps_docs}/develop/elements/[Writing an element,window=_blank].
+The link:https://github.com/PolicyStack/PolicyStack/tree/{ps_start_version}/stack[element catalog,window=_blank] holds every element at `{ps_start_version}`, each with a README that lists its settings. Add one with `mise run ps \-- add <element>` and turn it on in a layer. To write your own, see xref:10-write-an-element.adoc[module 10] and link:{ps_docs}/develop/elements/[Writing an element,window=_blank].
 
 Read the model::
 * link:{ps_docs}/concepts/overview/[How PolicyStack works,window=_blank]: the repository, what lives on the hub, and how a change reaches a cluster.

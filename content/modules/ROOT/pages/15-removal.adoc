@@ -35,7 +35,7 @@ Make the change on a branch. The `sed` command flips the one `enabled` line unde
 ----
 cd ~/fleet
 git switch -c pipelines-off
-include::example$14/edit.sh[]
+include::example$15/edit.sh[]
 git diff
 ----
 
@@ -172,4 +172,4 @@ ACM. The operator kept running on both clusters.
 Nothing on a cluster was deleted unless you asked for it in Git.
 ****
 
-Next: xref:15-destroy.adoc[Destroy the cluster].
+Next: xref:16-destroy.adoc[Destroy the cluster].
